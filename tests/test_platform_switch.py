@@ -1,0 +1,155 @@
+import os
+import tempfile
+import unittest
+from concurrent.futures import Future
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
+
+from ok import Config
+from ok.core.task_manager import TaskManager
+from ok.util.handler import ExitEvent
+from src.globals import Globals
+from src.gui.PlatformSwitch import connect_mumu
+from src.mumu import ANDROID_TASKS, MuMuDeviceManager
+
+
+class TestPlatformSwitch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(Config, 'config_folder', self.folder))
+        self.error = self.enterContext(patch('src.gui.PlatformSwitch.InfoBar.error'))
+        self.events = self.enterContext(patch('src.gui.PlatformSwitch.communicate'))
+        self.og = self.enterContext(patch('src.gui.PlatformSwitch.og'))
+        self.og.exit_event = ExitEvent()
+        self.addCleanup(self.og.exit_event.set)
+        self.og.app.tr = lambda key: key
+        self.og.app.start_controller.starting = False
+        self.pc = Mock(handler=SimpleNamespace(executing=None, task_queue=[]))
+        self.og.device_manager = self.pc
+        self.tasks = [Mock(enabled=False)]
+        self.triggers = [Mock(enabled=True)]
+        self.features = object()
+        self.executor = self.og.executor
+        self.executor.configure_mock(paused=True, current_task=None, exclusive_owner=None, current_job=None,
+                                     onetime_tasks=self.tasks, trigger_tasks=self.triggers, feature_set=self.features,
+                                     device_manager=self.pc, scene=None, debug=False, config={})
+        self.future = Future()
+        self.executor.submit.return_value.future = self.future
+        manager = TaskManager.__new__(TaskManager)
+        manager.task_executor = self.executor
+        manager.scene = None
+        manager.app = self.og.app
+        self.og.task_manager = manager
+        self.window = QWidget()
+        self.addCleanup(QCoreApplication.sendPostedEvents, None, QEvent.DeferredDelete)
+        self.addCleanup(self.window.deleteLater)
+        self.window.start_tab = QWidget(self.window)
+        self.window.start_tab.vBoxLayout = QVBoxLayout(self.window.start_tab)
+        self.window.start_tab.start_card = Mock()
+        self.window.stackedWidget = QStackedWidget(self.window)
+        self.window.onetime_tab = Mock()
+        self.window.setting_tab = Mock()
+        self.window.about_tab = Mock()
+        self.window.navigationInterface = Mock()
+        self.pc_page = QWidget()
+        self.window.stackedWidget.addWidget(self.pc_page)
+        self.globals = Globals(self.og.exit_event)
+        self.globals.on_show_main_window(self.window)
+        self.switch = self.globals.platform_switch
+
+    def test_round_trip_restores_pc_and_preserves_instance_settings(self):
+        self.switch.index.setValue(4)
+        self.switch.mode.setCurrentIndex(1)
+        self.assertFalse(self.switch.isEnabled())
+        self.assertEqual(self.switch.mode.currentIndex(), 0)
+        self.assertIs(self.og.device_manager, self.pc)
+        info = dict(pid=123, adb_port=16480, android_version='15.0')
+        with patch('src.mumu.instance_info', return_value=info), patch('adbutils.AdbClient') as client, \
+                patch.object(MuMuDeviceManager, 'get_resolution', return_value=(1280, 720)):
+            client.return_value.device.return_value.get_state.return_value = 'device'
+            android = connect_mumu(__file__, 4)
+            self.addCleanup(android.close)
+        self.future.set_result(android)
+        self.assertEqual(self.switch.mode.currentIndex(), 1)
+        self.assertFalse(self.pc_page.isEnabled())
+        self.assertIs(self.executor.device_manager, android)
+        self.assertIs(self.og.ok.device_manager, android)
+        self.assertEqual(android.get_preferred_capture(), 'ipc')
+        self.assertEqual([type(task) for task in self.executor.onetime_tasks], list(ANDROID_TASKS))
+        self.assertFalse(self.executor.trigger_tasks)
+        self.assertIsNot(self.executor.feature_set, self.features)
+        combat = self.executor.onetime_tasks[-1]
+        combat.config['Practice one rotation'] = True
+        folder = Path(self.folder) / 'android/mumu-4/configs'
+        self.assertEqual(Path(combat.config.config_file).parent, folder)
+        self.assertEqual(Path(android.config.config_file).parent, folder)
+        with patch.object(android, 'verify_target') as verify:
+            combat.verify_target()
+            verify.assert_called_once_with('com.kuro.cloudgame')
+
+        self.switch.mode.setCurrentIndex(0)
+        self.error.assert_not_called()
+        self.assertIsNone(android.capture_method)
+        self.assertTrue(self.pc_page.isEnabled())
+        self.assertIs(self.executor.device_manager, self.pc)
+        self.assertIs(self.executor.feature_set, self.features)
+        self.assertIs(self.executor.onetime_tasks, self.tasks)
+        self.assertIs(self.executor.trigger_tasks, self.triggers)
+        self.assertTrue(self.triggers[0].enabled)
+        self.assertEqual(self.events.task_list_updated.emit.call_count, 2)
+
+    def test_refuse_to_switch_while_busy(self):
+        for name, value in [('paused', False), ('current_task', self.tasks[0]), ('exclusive_owner', 'MCP')]:
+            with self.subTest(name=name), patch.object(self.executor, name, value):
+                self.switch.mode.setCurrentIndex(1)
+                self.assertEqual(self.switch.mode.currentIndex(), 0)
+        self.tasks[0].enabled = True
+        self.switch.mode.setCurrentIndex(1)
+        self.executor.submit.assert_not_called()
+        self.assertIs(self.og.device_manager, self.pc)
+
+    def test_connection_failure_keeps_pc_and_allows_retry(self):
+        self.switch.mode.setCurrentIndex(1)
+        self.future.set_exception(RuntimeError('offline'))
+        self.assertTrue(self.switch.isEnabled())
+        self.assertEqual(self.switch.mode.currentIndex(), 0)
+        self.assertIs(self.executor.device_manager, self.pc)
+        self.assertIs(self.executor.onetime_tasks, self.tasks)
+        self.error.assert_called_once()
+
+    def test_cancel_pending_connection_does_not_leave_switch_disabled(self):
+        self.switch.mode.setCurrentIndex(1)
+        self.future.cancel()
+        self.assertTrue(self.switch.isEnabled())
+        self.assertIs(self.executor.device_manager, self.pc)
+        self.error.assert_called_once()
+
+    def test_task_started_during_connection_releases_unused_device(self):
+        self.switch.mode.setCurrentIndex(1)
+        self.og.app.start_controller.starting = True
+        android = Mock()
+        self.future.set_result(android)
+        android.close.assert_called_once()
+        self.assertIs(self.executor.device_manager, self.pc)
+        self.assertEqual(self.switch.mode.currentIndex(), 0)
+
+    def test_task_initialization_failure_restores_original_runtime(self):
+        self.switch.mode.setCurrentIndex(1)
+        android = Mock()
+        with patch.object(self.og.task_manager, 'init_tasks', side_effect=RuntimeError('task failure')):
+            self.future.set_result(android)
+        android.close.assert_called_once()
+        self.assertIs(self.og.device_manager, self.pc)
+        self.assertIs(self.executor.feature_set, self.features)
+        self.assertIs(self.executor.trigger_tasks, self.triggers)
+        self.assertEqual(self.switch.mode.currentIndex(), 0)

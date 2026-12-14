@@ -1,0 +1,205 @@
+"""Switch the existing Capture and Tasks pages between PC and MuMu."""
+
+from concurrent.futures import CancelledError
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QSignalBlocker, QTimer, Signal
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
+from qfluentwidgets import BodyLabel, ComboBox, FluentIcon, InfoBar, SpinBox, ToolButton
+
+from ok import Config, og
+from ok.core.events import communicate
+from ok.device.DeviceManager import DeviceManager
+from ok.feature.FeatureSet import FeatureSet
+from ok.ui.qt.widget.Card import Card
+from src.mumu import ANDROID_TASKS, MuMuDeviceManager, daily_config, installed_manager
+
+
+@dataclass
+class Platform:
+    manager: DeviceManager
+    features: FeatureSet
+    tasks: list
+    triggers: list
+
+    @classmethod
+    def current(cls):
+        executor = og.executor
+        return cls(executor.device_manager, executor.feature_set, executor.onetime_tasks, executor.trigger_tasks)
+
+    def activate(self):
+        executor = og.executor
+        self.manager.executor = executor
+        og.device_manager = og.ok.device_manager = executor.device_manager = self.manager
+        og.ok.feature_set = executor.feature_set = self.features
+        executor.onetime_tasks = self.tasks
+        executor.trigger_tasks = self.triggers
+        executor.trigger_task_index = -1
+        executor.reset_scene(check_enabled=False)
+
+    def close(self):
+        self.manager.close()
+        for task in self.tasks + self.triggers:
+            task.on_destroy()
+
+
+def connect_mumu(manager, index):
+    path = Path(manager) if manager else installed_manager()
+    folder = Path(Config.config_folder) / 'android' / f'mumu-{index}' / 'configs'
+    config = dict(manager=path.resolve(strict=True), index=index, backend='ipc', config_folder=str(folder))
+    return MuMuDeviceManager(config, og.exit_event, og.global_config)
+
+
+class PlatformSwitch(QWidget):
+    connected = Signal(object)
+
+    def __init__(self, window):
+        super().__init__(window.start_tab)
+        self.main = window
+        self.pc = None
+        self.settings = Config('mumu', {'index': 3, 'manager': ''})
+        self.mode = ComboBox()
+        self.mode.addItems(['PC', 'Android · MuMu'])
+        self.mode.setMinimumWidth(155)
+        self.mode.setCurrentIndex(0)
+        self.index = SpinBox()
+        self.index.setRange(0, 9999)
+        self.index.setValue(self.settings['index'])
+        self.browse = ToolButton(FluentIcon.FOLDER)
+        self.browse.setToolTip(self.settings['manager'] or 'MuMuManager.exe')
+        self.status = BodyLabel()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(BodyLabel(og.app.tr('Platform')))
+        row.addWidget(self.mode)
+        row.addSpacing(12)
+        row.addWidget(BodyLabel(og.app.tr('MuMu instance')))
+        row.addWidget(self.index)
+        row.addWidget(self.browse)
+        row.addWidget(self.status)
+        row.addStretch()
+        window.start_tab.vBoxLayout.insertWidget(1, Card(None, self))
+        self.browse.clicked.connect(self.choose_manager)
+        self.mode.currentIndexChanged.connect(self.switch)
+        self.connected.connect(self.finish_connection)
+        og.app.app.aboutToQuit.connect(self.close_inactive_pc)
+
+    def choose_manager(self):
+        path, _ = QFileDialog.getOpenFileName(self, 'MuMuManager.exe', self.settings['manager'],
+                                              'MuMuManager.exe (MuMuManager.exe)')
+        if path:
+            self.settings['manager'] = path
+            self.browse.setToolTip(path)
+
+    def check_idle(self):
+        executor = og.executor
+        job = executor.current_job
+        handler = og.device_manager.handler
+        capture_busy = (not executor.paused or og.app.start_controller.starting or handler.executing is not None
+                        or handler.task_queue or not self.main.start_tab.start_card.capture_button.isEnabled())
+        tasks_busy = (executor.current_task is not None or any(task.enabled for task in executor.onetime_tasks)
+                      or executor.exclusive_owner is not None or (job is not None and not job.future.done()))
+        if capture_busy or tasks_busy:
+            raise RuntimeError(og.app.tr('Stop tasks and pause capture before switching platforms.'))
+
+    def sync_mode(self):
+        with QSignalBlocker(self.mode):
+            self.mode.setCurrentIndex(0 if self.pc is None else 1)
+
+    def switch(self, mode):
+        self.sync_mode()
+        try:
+            self.check_idle()
+            if mode == 0:
+                android = Platform.current()
+                self.pc.activate()
+                self.pc = None
+                android.close()
+                self.refresh()
+                return
+
+            # MuMuManager and ADB can block for seconds. Keep the current platform
+            # intact until the executor has prepared the new capture connection.
+            self.setEnabled(False)
+            self.status.setText(og.app.tr('Connecting to MuMu…'))
+            manager, index = self.settings['manager'], self.index.value()
+            job = og.executor.submit(lambda: connect_mumu(manager, index), name='Connect MuMu')
+            job.future.add_done_callback(self.connected.emit)
+            # A trigger paused inside sleep can hold the executor indefinitely.
+            # Future.cancel only cancels pending work, never a connection in progress.
+            QTimer.singleShot(3000, job.future.cancel)
+        except Exception as error:
+            self.failed(error)
+
+    def finish_connection(self, future):
+        try:
+            manager = future.result()
+        except CancelledError:
+            self.failed(og.app.tr('Capture is busy. Resume capture, pause it again and retry.'))
+            return
+        except Exception as error:
+            hint = og.app.tr('Start the selected MuMu instance and check the path to MuMuManager.exe.')
+            self.failed(f'{hint}\n{error}')
+            return
+
+        try:
+            # A shortcut or task card may have started capture during the connection.
+            self.check_idle()
+            self.activate_android(manager)
+            self.settings['index'] = manager.index
+        except Exception as error:
+            if manager is not og.device_manager:
+                manager.close()
+            self.failed(error)
+
+    def activate_android(self, manager):
+        pc = Platform.current()
+        config = daily_config(tasks=ANDROID_TASKS)
+        features = FeatureSet(og.executor.debug, None, 0.002, 0.002, **config['template_matching'])
+        android = Platform(manager, features, [], [])
+        try:
+            # Task initialization reads the active manager's per-instance settings.
+            android.activate()
+            android.tasks.extend(og.task_manager.init_tasks(config['onetime_tasks']))
+            for task in android.tasks:
+                task.post_init()
+            self.pc = pc
+            self.refresh()
+        except Exception:
+            pc.activate()
+            if self.pc is not None:
+                self.pc = None
+                self.refresh()
+            raise
+
+    def failed(self, error):
+        self.sync_mode()
+        self.status.clear()
+        self.setEnabled(True)
+        InfoBar.error(og.app.tr('Could not switch platforms'), str(error), parent=self.main, duration=6000)
+
+    def refresh(self):
+        is_pc = self.pc is None
+        self.sync_mode()
+        self.status.clear()
+        self.setEnabled(True)
+        self.index.setEnabled(is_pc)
+        self.browse.setEnabled(is_pc)
+        self.main.onetime_tab.close_task_info()
+        communicate.task_list_updated.emit()
+        communicate.adb_devices.emit(True)
+        self.main.start_tab.start_card.update_status()
+        # Custom pages and plugin cards can retain direct references to PC tasks.
+        shared = (self.main.start_tab, self.main.onetime_tab, self.main.setting_tab, self.main.about_tab,
+                  getattr(self.main, 'notification_tab', None))
+        stack = self.main.stackedWidget
+        for i in range(stack.count()):
+            page = stack.widget(i)
+            if page not in shared:
+                page.setEnabled(is_pc)
+                self.main.navigationInterface.widget(page.objectName()).setVisible(is_pc)
+
+    def close_inactive_pc(self):
+        if self.pc is not None:
+            self.pc.close()

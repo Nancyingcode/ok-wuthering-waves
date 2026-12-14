@@ -1,6 +1,6 @@
 """Query CN daily activity in Cloud Wuthering Waves on a running 1280x720 MuMu instance.
 
-Run from the repository root with the android extra installed:
+Run from the repository root with the project dependencies installed:
 python -m scripts.mumu_daily --manager PATH_TO_MuMuManager.exe --index 3
 Add --claim only to collect earned task points and daily chests in this run.
 Use --client native for the installed Android game instead of the cloud client.
@@ -11,25 +11,9 @@ import json
 from pathlib import Path
 
 from scripts.mumu_probe import MuMuProbe, mumu_config
-from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
-from src.task.AndroidCombatTask import AndroidCombatTask
+from src.mumu import ANDROID_TASKS, daily_config
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
-from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import PACKAGES
-
-ANDROID_TASKS = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask,
-                 AndroidCombatTask, AndroidAutoCombatTask)
-
-
-def daily_config(client='cloud', *, tasks=(AndroidDailyTask,)):
-    templates = Path(__file__).resolve().parents[1] / 'assets/android/templates'
-    return {
-        'client': client,
-        'locale': 'zh_CN',
-        'onetime_tasks': [[task.__module__, task.__name__] for task in tasks],
-        'template_matching': {'template_folder': str(templates), 'default_threshold': 0.85},
-        'ocr': {'lib': 'onnxocr', 'params': {'use_openvino': True, 'use_npu': False}},
-    }
 
 
 def main():

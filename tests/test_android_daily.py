@@ -9,8 +9,7 @@ from ok import Box
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
-from main_android import android_config
-from scripts.mumu_daily import daily_config
+from src.mumu import ANDROID_TASKS, daily_config
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
@@ -52,11 +51,9 @@ class TestAndroidDaily(unittest.TestCase):
         task.next_frame = Mock()
         return task
 
-    def test_android_qt_registration_is_isolated(self):
-        config = android_config(Path(__file__))
-        self.assertEqual(config['gui'], {'type': 'qt'})
-        self.assertEqual((config['index'], config['client'], config['backend']), (3, 'cloud', 'ipc'))
-        self.assertFalse(config['mcp']['enabled'])
+    def test_android_task_registration_is_isolated(self):
+        config = daily_config(tasks=ANDROID_TASKS)
+        self.assertEqual(config['client'], 'cloud')
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
         tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask,

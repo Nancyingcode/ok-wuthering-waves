@@ -2355,3 +2355,24 @@ msgstr "已確認戰鬥按鍵次數"
 
 msgid "Completed rotations"
 msgstr "已完成循環輪數"
+
+msgid "Platform"
+msgstr "執行平台"
+
+msgid "MuMu instance"
+msgstr "MuMu 執行個體編號"
+
+msgid "Stop tasks and pause capture before switching platforms."
+msgstr "請先停止任務並暫停擷取，再切換平台。"
+
+msgid "Connecting to MuMu…"
+msgstr "正在連線至 MuMu…"
+
+msgid "Could not switch platforms"
+msgstr "切換平台失敗"
+
+msgid "Capture is busy. Resume capture, pause it again and retry."
+msgstr "擷取仍在忙碌。請恢復擷取，再暫停後重試。"
+
+msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
+msgstr "請啟動所選的 MuMu 執行個體，並檢查 MuMuManager.exe 的路徑。"

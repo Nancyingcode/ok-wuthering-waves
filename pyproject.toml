@@ -8,7 +8,7 @@ version = "0.0.1"
 requires-python = ">=3.11"
 dependencies = [
     "mcp==2.3.0",
-    "ok-script[ocr,qt]>=2.0.22",
+    "ok-script[adb,ocr,qt]>=2.0.22",
     "onnxocr-ppocrv5>=0.0.20",
     "openvino",
     "opencv-python",
