@@ -2115,3 +2115,81 @@ msgstr "Configuración guardada"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "No quedan cuentas por ejecutar; finaliza la tarea diaria multicuenta"
+
+msgid "Check daily activity"
+msgstr "Consultar actividad diaria"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "Consulta la actividad, el gasto de placas y los cofres sin recoger recompensas."
+
+msgid "Collect daily rewards"
+msgstr "Recoger recompensas diarias"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "Recoge los puntos y los cofres diarios desbloqueados y vuelve al mundo."
+
+msgid "Daily activity"
+msgstr "Actividad diaria"
+
+msgid "Waveplates used"
+msgstr "Placas gastadas"
+
+msgid "Task points available"
+msgstr "Puntos por recoger"
+
+msgid "Yes"
+msgstr "Sí"
+
+msgid "Available chests"
+msgstr "Cofres disponibles"
+
+msgid "Claimed chests"
+msgstr "Cofres recogidos"
+
+msgid "Locked chests"
+msgstr "Cofres bloqueados"
+
+msgid "Unrecognized chests"
+msgstr "Cofres sin identificar"
+
+msgid "Chests collected this run"
+msgstr "Cofres recogidos esta vez"
+
+msgid "Collect mail rewards"
+msgstr "Recoger recompensas del correo"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "Recoge los adjuntos sin eliminar mensajes."
+
+msgid "Mail rewards collected"
+msgstr "Adjuntos recogidos en esta ejecución"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "Recoger recompensas del pase de batalla"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "Recoge la EXP de las misiones y las recompensas desbloqueadas sin comprar niveles ni mejorar el pase."
+
+msgid "Podcast EXP collected"
+msgstr "EXP del pase recogida"
+
+msgid "Podcast level rewards collected"
+msgstr "Recompensas de nivel recogidas"
+
+msgid "Test combat controls"
+msgstr "Probar controles de combate"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "Solo con IPC y controles táctiles. En un lugar despejado, avanza, salta, usa la habilidad de resonancia y cambia de personaje de ida y vuelta."
+
+msgid "Forward movement and jump"
+msgstr "Avance y salto"
+
+msgid "Resonance skill cast"
+msgstr "Habilidad de resonancia usada"
+
+msgid "Character switched"
+msgstr "Cambio de personaje"
+
+msgid "Original character restored"
+msgstr "Regreso al personaje original"

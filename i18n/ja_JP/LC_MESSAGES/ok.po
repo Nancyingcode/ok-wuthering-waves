@@ -2130,3 +2130,81 @@ msgstr "設定を保存しました"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "実行するアカウントがないため、複数アカウントのデイリータスクを終了します"
+
+msgid "Check daily activity"
+msgstr "デイリー進捗を確認"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "活躍度、結晶波片の消費量と宝箱の状態を確認します。報酬は受け取りません。"
+
+msgid "Collect daily rewards"
+msgstr "デイリー報酬を受け取る"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "獲得済みの活躍度と解放済みの宝箱を受け取り、フィールドに戻ります。"
+
+msgid "Daily activity"
+msgstr "デイリー活躍度"
+
+msgid "Waveplates used"
+msgstr "結晶波片の消費量"
+
+msgid "Task points available"
+msgstr "受け取れる活躍度あり"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "Available chests"
+msgstr "受取可能な宝箱"
+
+msgid "Claimed chests"
+msgstr "受取済みの宝箱"
+
+msgid "Locked chests"
+msgstr "未解放の宝箱"
+
+msgid "Unrecognized chests"
+msgstr "状態不明の宝箱"
+
+msgid "Chests collected this run"
+msgstr "今回受け取った宝箱"
+
+msgid "Collect mail rewards"
+msgstr "メール報酬を受け取る"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "メールを削除せずに添付アイテムを受け取ります。"
+
+msgid "Mail rewards collected"
+msgstr "今回のメール報酬受取"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "先駆ラジオの報酬を受け取る"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "レベルや有料チャンネルを購入せず、任務経験値と解放済みのレベル報酬を受け取ります。"
+
+msgid "Podcast EXP collected"
+msgstr "今回のラジオ経験値受取"
+
+msgid "Podcast level rewards collected"
+msgstr "今回のラジオレベル報酬受取"
+
+msgid "Test combat controls"
+msgstr "戦闘操作テスト"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "IPC・タッチ操作専用。開けた場所で前進ジャンプ、共鳴スキルの発動、交代を行い、元のキャラに戻します。"
+
+msgid "Forward movement and jump"
+msgstr "前進ジャンプ"
+
+msgid "Resonance skill cast"
+msgstr "共鳴スキル発動"
+
+msgid "Character switched"
+msgstr "キャラ交代"
+
+msgid "Original character restored"
+msgstr "元のキャラに復帰"

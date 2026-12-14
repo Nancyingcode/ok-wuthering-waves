@@ -16,6 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+android = [
+    "ok-script[adb]==2.0.22",
+]
 dev = [
     "polib",
     "pytest",

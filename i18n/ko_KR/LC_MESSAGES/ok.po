@@ -2133,3 +2133,81 @@ msgstr "설정을 저장했습니다"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "실행할 계정이 더 없어 다중 계정 일일 임무를 종료합니다"
+
+msgid "Check daily activity"
+msgstr "일일 진행도 확인"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "보상 수령 없이 활동도, 결정 웨이브 플레이트 소모량과 상자 상태를 확인합니다."
+
+msgid "Collect daily rewards"
+msgstr "일일 보상 수령"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "완료한 임무의 활동도와 열린 일일 상자 보상을 수령하고 필드로 돌아갑니다."
+
+msgid "Daily activity"
+msgstr "일일 활동도"
+
+msgid "Waveplates used"
+msgstr "사용한 결정 웨이브 플레이트"
+
+msgid "Task points available"
+msgstr "수령 가능한 활동도 있음"
+
+msgid "Yes"
+msgstr "예"
+
+msgid "Available chests"
+msgstr "수령 가능한 상자"
+
+msgid "Claimed chests"
+msgstr "수령한 상자"
+
+msgid "Locked chests"
+msgstr "잠긴 상자"
+
+msgid "Unrecognized chests"
+msgstr "상태를 알 수 없는 상자"
+
+msgid "Chests collected this run"
+msgstr "이번에 수령한 상자"
+
+msgid "Collect mail rewards"
+msgstr "우편 보상 수령"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "우편을 삭제하지 않고 첨부 보상을 수령합니다."
+
+msgid "Mail rewards collected"
+msgstr "이번 우편 보상 수령 여부"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "선약 방송 보상 수령"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "레벨이나 유료 채널을 구매하지 않고 임무 경험치와 해제된 레벨 보상을 수령합니다."
+
+msgid "Podcast EXP collected"
+msgstr "이번 방송 경험치 수령 여부"
+
+msgid "Podcast level rewards collected"
+msgstr "이번 방송 레벨 보상 수령 여부"
+
+msgid "Test combat controls"
+msgstr "전투 조작 테스트"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "IPC 터치 조작 전용입니다. 탁 트인 곳에서 전진 점프, 공명 스킬 사용, 캐릭터 교체 후 원래 캐릭터로 복귀합니다."
+
+msgid "Forward movement and jump"
+msgstr "전진 점프"
+
+msgid "Resonance skill cast"
+msgstr "공명 스킬 사용"
+
+msgid "Character switched"
+msgstr "캐릭터 교체"
+
+msgid "Original character restored"
+msgstr "원래 캐릭터로 복귀"
