@@ -41,6 +41,48 @@
       "file_name": "weekly.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 8,
+      "file_name": "mail.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 9,
+      "file_name": "radio.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 10,
+      "file_name": "radio_tasks.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 11,
+      "file_name": "radio_ready.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 12,
+      "file_name": "world_pad.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 13,
+      "file_name": "reward_pad.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 14,
+      "file_name": "terminal_pad.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -303,6 +345,253 @@
       ],
       "area": 1656.0,
       "iscrowd": 0
+    },
+    {
+      "id": 65,
+      "image_id": 2,
+      "category_id": 21,
+      "bbox": [
+        802.0,
+        672.0,
+        38.0,
+        26.0
+      ],
+      "area": 988.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 66,
+      "image_id": 2,
+      "category_id": 22,
+      "bbox": [
+        929.0,
+        110.0,
+        52.0,
+        52.0
+      ],
+      "area": 2704.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 67,
+      "image_id": 8,
+      "category_id": 23,
+      "bbox": [
+        34.0,
+        32.0,
+        76.0,
+        27.0
+      ],
+      "area": 2052.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 68,
+      "image_id": 8,
+      "category_id": 24,
+      "bbox": [
+        1188.0,
+        24.0,
+        36.0,
+        36.0
+      ],
+      "area": 1296.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 69,
+      "image_id": 8,
+      "category_id": 25,
+      "bbox": [
+        79.0,
+        103.0,
+        78.0,
+        24.0
+      ],
+      "area": 1872.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 70,
+      "image_id": 8,
+      "category_id": 26,
+      "bbox": [
+        97.0,
+        164.0,
+        44.0,
+        44.0
+      ],
+      "area": 1936.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 71,
+      "image_id": 8,
+      "category_id": 27,
+      "bbox": [
+        129.0,
+        647.0,
+        94.0,
+        29.0
+      ],
+      "area": 2726.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 72,
+      "image_id": 9,
+      "category_id": 28,
+      "bbox": [
+        33.0,
+        28.0,
+        115.0,
+        35.0
+      ],
+      "area": 4025.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 73,
+      "image_id": 9,
+      "category_id": 29,
+      "bbox": [
+        27.0,
+        193.0,
+        50.0,
+        46.0
+      ],
+      "area": 2300.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 74,
+      "image_id": 9,
+      "category_id": 30,
+      "bbox": [
+        173.0,
+        351.0,
+        75.0,
+        25.0
+      ],
+      "area": 1875.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 75,
+      "image_id": 9,
+      "category_id": 34,
+      "bbox": [
+        826.0,
+        126.0,
+        125.0,
+        27.0
+      ],
+      "area": 3375.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 76,
+      "image_id": 10,
+      "category_id": 31,
+      "bbox": [
+        33.0,
+        28.0,
+        115.0,
+        35.0
+      ],
+      "area": 4025.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 77,
+      "image_id": 10,
+      "category_id": 32,
+      "bbox": [
+        31.0,
+        108.0,
+        39.0,
+        39.0
+      ],
+      "area": 1521.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 78,
+      "image_id": 11,
+      "category_id": 35,
+      "bbox": [
+        844.0,
+        641.0,
+        85.0,
+        26.0
+      ],
+      "area": 2210.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 79,
+      "image_id": 11,
+      "category_id": 36,
+      "bbox": [
+        69.0,
+        202.0,
+        18.0,
+        18.0
+      ],
+      "area": 324.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 80,
+      "image_id": 12,
+      "category_id": 37,
+      "bbox": [
+        1209.0,
+        24.0,
+        23.0,
+        23.0
+      ],
+      "area": 529.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 81,
+      "image_id": 12,
+      "category_id": 38,
+      "bbox": [
+        1162.0,
+        625.0,
+        47.0,
+        44.0
+      ],
+      "area": 2068.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 82,
+      "image_id": 13,
+      "category_id": 39,
+      "bbox": [
+        651.0,
+        621.0,
+        64.0,
+        30.0
+      ],
+      "area": 1920.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 83,
+      "image_id": 14,
+      "category_id": 40,
+      "bbox": [
+        591.0,
+        567.0,
+        89.0,
+        27.0
+      ],
+      "area": 2403.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -404,6 +693,101 @@
     {
       "id": 20,
       "name": "daily_inactive",
+      "supercategory": ""
+    },
+    {
+      "id": 21,
+      "name": "terminal_mail",
+      "supercategory": ""
+    },
+    {
+      "id": 22,
+      "name": "terminal_radio",
+      "supercategory": ""
+    },
+    {
+      "id": 23,
+      "name": "mail_title",
+      "supercategory": ""
+    },
+    {
+      "id": 24,
+      "name": "menu_close",
+      "supercategory": ""
+    },
+    {
+      "id": 25,
+      "name": "mail_all",
+      "supercategory": ""
+    },
+    {
+      "id": 26,
+      "name": "mail_gift",
+      "supercategory": ""
+    },
+    {
+      "id": 27,
+      "name": "mail_collect",
+      "supercategory": ""
+    },
+    {
+      "id": 28,
+      "name": "radio_title",
+      "supercategory": ""
+    },
+    {
+      "id": 29,
+      "name": "radio_tasks_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 30,
+      "name": "radio_channel",
+      "supercategory": ""
+    },
+    {
+      "id": 31,
+      "name": "radio_tasks_title",
+      "supercategory": ""
+    },
+    {
+      "id": 32,
+      "name": "radio_rewards_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 34,
+      "name": "radio_limit",
+      "supercategory": ""
+    },
+    {
+      "id": 35,
+      "name": "radio_collect",
+      "supercategory": ""
+    },
+    {
+      "id": 36,
+      "name": "radio_dot",
+      "supercategory": ""
+    },
+    {
+      "id": 37,
+      "name": "world_pad_menu",
+      "supercategory": ""
+    },
+    {
+      "id": 38,
+      "name": "world_pad_run",
+      "supercategory": ""
+    },
+    {
+      "id": 39,
+      "name": "reward_pad_back",
+      "supercategory": ""
+    },
+    {
+      "id": 40,
+      "name": "terminal_pad_guide",
       "supercategory": ""
     }
   ]

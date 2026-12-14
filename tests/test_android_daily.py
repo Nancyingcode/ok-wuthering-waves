@@ -11,7 +11,9 @@ from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
 from main_android import android_config
 from scripts.mumu_daily import daily_config
-from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS, read_number
+from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
+from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
+from src.task.AndroidTask import read_number
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,8 +57,8 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertFalse(config['mcp']['enabled'])
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
-        self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__]
-                                                   for cls in (AndroidDailyTask, AndroidDailyClaimTask)])
+        tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask)
+        self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
         claim = self.make_task(AndroidDailyClaimTask)
         self.assertNotEqual(self.task.name, claim.name)
@@ -74,7 +76,7 @@ class TestAndroidDaily(unittest.TestCase):
         self.task.click_box.assert_not_called()
 
     def test_navigation_screens(self):
-        for name in ('world', 'terminal', 'daily', 'weekly', 'reward'):
+        for name in ('world', 'terminal', 'daily', 'weekly', 'reward', 'mail', 'radio', 'radio_tasks'):
             with self.subTest(name=name):
                 frame = screenshot(name + '.png')
                 self.assertEqual(self.task.page(frame), name)
@@ -119,10 +121,15 @@ class TestAndroidDaily(unittest.TestCase):
         self.task.executor.device_manager.verify_target.assert_called_once_with('com.kurogame.mingchao')
 
     def test_weekly_tab_must_switch_before_query(self):
-        self.task.next_frame.return_value = screenshot('weekly.png')
-        with patch.object(self.task, 'wait_page', side_effect=['weekly', 'daily']):
-            self.task.open_daily()
-        self.assertEqual(self.task.click_box.call_args.args[0].name, 'daily_inactive')
+        for offset in (0, 46):
+            frame = screenshot('weekly.png')
+            frame[75:114, 170 + offset:530 + offset] = frame[75:114, 170:530].copy()
+            self.task.next_frame.return_value = frame
+            with patch.object(self.task, 'wait_page', side_effect=['weekly', 'daily']):
+                self.task.open_daily()
+            tab = self.task.click_box.call_args.args[0]
+            self.assertEqual(tab.name, 'daily_inactive')
+            self.assertAlmostEqual(tab.x, 188 + offset, delta=1)
 
     def test_cloud_full_progress_and_scrolled_waveplates(self):
         world = screenshot('cloud_world.png')
@@ -233,3 +240,112 @@ class TestAndroidDaily(unittest.TestCase):
             self.task.return_to_world()
         self.assertEqual([call.args[0].name for call in self.task.click_box.call_args_list],
                          ['world_terminal', 'terminal_guide', 'guide_close', 'terminal_close'])
+
+    def test_mail_collect_all_and_skip_afterwards(self):
+        task = self.make_task(AndroidMailTask)
+        terminal = screenshot('terminal.png')
+        world = screenshot('cloud_world.png')
+        done = screenshot('mail_done.png')
+        task.next_frame.side_effect = [world, terminal, screenshot('mail.png'), screenshot('reward.png'),
+                                       done, done, terminal, world]
+        pages = ['world', 'terminal', 'mail', 'reward', 'mail', 'terminal', 'world']
+        with patch.object(task, 'wait_page', side_effect=pages):
+            self.assertEqual(task.run(), {'mail': True})
+        self.assertEqual([call.args[0].name for call in task.click_box.call_args_list],
+                         ['world_terminal', 'terminal_mail', 'mail_collect', 'reward_continue',
+                          'menu_close', 'terminal_close'])
+        task.click_box.reset_mock()
+        task.next_frame.side_effect = [done, done, world]
+        with patch.object(task, 'wait_page', side_effect=['mail', 'world']):
+            self.assertEqual(task.run(), {'mail': False})
+        task.click_box.assert_called_once()
+        self.assertEqual(task.click_box.call_args.args[0].name, 'menu_close')
+
+    def test_mail_cannot_substitute_delete_or_retry(self):
+        task = self.make_task(AndroidMailTask)
+        mail = screenshot('mail.png')
+        task.next_frame.side_effect = [mail, screenshot('reward.png'), mail]
+        with patch.object(task, 'wait_page', side_effect=['reward', 'mail']):
+            with self.assertRaisesRegex(RuntimeError, 'without retry'):
+                task.collect_mail()
+        self.assertEqual([call.args[0].name for call in task.click_box.call_args_list],
+                         ['mail_collect', 'reward_continue'])
+        task.click_box.reset_mock()
+        mail[640:680, 65:286] = mail[640:680, 313:534]
+        task.next_frame.side_effect = [mail]
+        with self.assertRaisesRegex(RuntimeError, 'Collect All'):
+            task.collect_mail()
+        task.click_box.assert_not_called()
+
+    def test_controller_mail_and_world(self):
+        task = self.make_task(AndroidMailTask)
+        world = screenshot('world_pad.png')
+        mail = screenshot('mail_pad.png')
+        self.assertEqual(task.page(mail), 'mail')
+        self.assertIsNone(task.mail_button(mail))
+        mail[250:300, 90:150] = screenshot('mail.png')[250:300, 90:150]
+        self.assertEqual(task.mail_button(mail).name, 'mail_collect')
+        self.assertEqual(task.page(world), 'world')
+        task.next_frame.return_value = world
+        with patch.object(task, 'wait_page', return_value='terminal'):
+            task.open_terminal()
+        self.assertEqual(task.click_box.call_args.args[0].name, 'world_pad_menu')
+
+    def test_terminal_with_controller_focus_on_guide(self):
+        terminal = screenshot('terminal_pad.png')
+        self.assertEqual(self.task.page(terminal), 'terminal')
+        self.assertIsNone(self.task.page(terminal // 2))
+        self.task.next_frame.return_value = terminal
+        with patch.object(self.task, 'wait_page', side_effect=['terminal', 'daily']):
+            self.task.open_daily()
+        self.assertEqual(self.task.click_box.call_args.args[0].name, 'terminal_pad_guide')
+
+    def test_podcast_exp_rollover_then_level_rewards(self):
+        task = self.make_task(AndroidRadioTask)
+        ready = screenshot('radio_ready.png')
+        upgraded = screenshot('echo_claim.png')
+        levels = screenshot('lv_ready.png')
+        done = screenshot('lv_done.png')
+        self.assertEqual(task.progress(ready), (47, 900))
+        self.assertEqual(task.progress(upgraded), (48, 600))
+        task.executor.frame = upgraded
+        task.executor.wait_condition = lambda check, *args, **kwargs: check()
+        task.next_frame.side_effect = [ready, ready, upgraded, upgraded, levels, levels,
+                                       screenshot('reward_pad.png'), done, done, screenshot('world_pad.png')]
+        with patch.object(task, 'wait_page', side_effect=['radio_tasks', 'radio', 'reward', 'radio', 'world']):
+            self.assertEqual(task.run(), {'exp': True, 'levels': True})
+        self.assertEqual([call.args[0].name for call in task.click_box.call_args_list],
+                         ['radio_collect', 'radio_rewards_tab', 'radio_collect', 'reward_pad_back', 'menu_close'])
+
+    def test_podcast_nothing_to_claim_skips_both_purchases(self):
+        task = self.make_task(AndroidRadioTask)
+        radio = screenshot('radio.png')
+        tasks = screenshot('radio_tasks.png')
+        task.next_frame.side_effect = [radio, tasks, tasks, radio, radio, screenshot('world.png')]
+        with patch.object(task, 'wait_page', side_effect=['radio', 'radio_tasks', 'radio', 'world']):
+            self.assertEqual(task.run(), {'exp': False, 'levels': False})
+        self.assertEqual([call.args[0].name for call in task.click_box.call_args_list],
+                         ['radio_tasks_tab', 'radio_rewards_tab', 'menu_close'])
+
+    def test_podcast_inconsistent_markers_or_overlay_block_claim(self):
+        task = self.make_task(AndroidRadioTask)
+        for y1, y2, x1, x2 in [(620, 680, 750, 995), (100, 140, 68, 94), (112, 188, 130, 480)]:
+            frame = screenshot('lv_ready.png')
+            frame[y1:y2, x1:x2] = 0
+            task.next_frame.return_value = frame
+            with self.assertRaises(RuntimeError):
+                task.tap_collect('radio')
+        ready = screenshot('radio_ready.png')
+        task.next_frame.side_effect = [ready, ready // 2]
+        with self.assertRaisesRegex(RuntimeError, 'blocked'):
+            task.collect_exp()
+        task.click_box.assert_not_called()
+
+    def test_podcast_no_exp_increase_stops_after_one_click(self):
+        task = self.make_task(AndroidRadioTask)
+        task.next_frame.return_value = screenshot('radio_ready.png')
+        task.executor.frame = task.next_frame.return_value
+        task.executor.wait_condition = lambda check, *args, **kwargs: check()
+        with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+            task.collect_exp()
+        task.click_box.assert_called_once()

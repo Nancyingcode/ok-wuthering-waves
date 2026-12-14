@@ -2169,3 +2169,24 @@ msgstr "状態不明の宝箱"
 
 msgid "Chests collected this run"
 msgstr "今回受け取った宝箱"
+
+msgid "Collect mail rewards"
+msgstr "メール報酬を受け取る"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "メールを削除せずに添付アイテムを受け取ります。"
+
+msgid "Mail rewards collected"
+msgstr "今回のメール報酬受取"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "先駆ラジオの報酬を受け取る"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "レベルや有料チャンネルを購入せず、任務経験値と解放済みのレベル報酬を受け取ります。"
+
+msgid "Podcast EXP collected"
+msgstr "今回のラジオ経験値受取"
+
+msgid "Podcast level rewards collected"
+msgstr "今回のラジオレベル報酬受取"

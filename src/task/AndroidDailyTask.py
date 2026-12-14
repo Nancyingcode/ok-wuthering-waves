@@ -1,12 +1,11 @@
 """MuMu CN daily activity. The PC task's startup hooks and combat flow do not apply."""
 
-import re
-
 import cv2
 import numpy as np
-from ok import BaseTask, Box
+from ok import Box
 
-PACKAGES = {'cloud': 'com.kuro.cloudgame', 'native': 'com.kurogame.mingchao'}
+from src.task.AndroidTask import AndroidTask, read_number
+
 CHESTS = {20: 502, 40: 673, 60: 843, 80: 1014, 100: 1184}
 
 
@@ -14,72 +13,13 @@ def enlarge_digits(image):
     return cv2.resize(image, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
 
 
-def read_number(boxes, pattern, maximum=None):
-    values = [int(match[1]) for box in boxes if (match := re.fullmatch(pattern, box.name))]
-    if len(values) == 1 and (maximum is None or values[0] <= maximum):
-        return values[0]
-
-
-class AndroidDailyTask(BaseTask):
-    report = None
+class AndroidDailyTask(AndroidTask):
     claim_rewards = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = 'Check daily activity'
         self.description = 'Read activity, Waveplates and chest status without collecting rewards.'
-
-    def verify_target(self):
-        package = PACKAGES[self.executor.config['client']]
-        self.executor.device_manager.verify_target(package)
-
-    def page(self, frame):
-        if frame is None or frame.shape != (720, 1280, 3):
-            raise RuntimeError('Expected a 1280x720 MuMu game frame')
-
-        def visible(name):
-            box = self.find_one(name, frame=frame)
-            if box is None:
-                return False
-            # Normalized template scores stay high under the disconnect overlay.
-            return np.mean(box.crop_frame(frame).min(axis=2) > 210) > 0.05
-
-        if visible('world_terminal') and visible('world_run'):
-            return 'world'
-        if visible('terminal_book') and visible('terminal_guide') and visible('terminal_close'):
-            return 'terminal'
-        if visible('guide_title') and visible('guide_close'):
-            # Weekly travel has a similar counter and chests at the same height.
-            if visible('daily_tab') and visible('daily_activity'):
-                return 'daily'
-            if visible('weekly_tab') and self.find_one('daily_inactive', frame=frame):
-                return 'weekly'
-        if visible('reward_obtained') and self.find_one('reward_continue', frame=frame):
-            return 'reward'
-        return None
-
-    def verified_frame(self, expected):
-        self.verify_target()
-        frame = self.next_frame()
-        if self.page(frame) != expected:
-            raise RuntimeError(f'Expected {expected}, screen changed or blocked')
-        return frame
-
-    def wait_page(self, *pages):
-        def check():
-            page = self.page(self.frame)
-            return page if page in pages else None
-
-        page = self.wait_until(check, time_out=6, settle_time=0.2, pre_action=lambda: self.sleep(0.12))
-        if not page:
-            raise RuntimeError(f'Could not confirm {pages}')
-        return page
-
-    def navigate(self, page, name, *destinations):
-        frame = self.verified_frame(page)
-        target = self.find_one(name, frame=frame)
-        self.click_box(target, raise_if_not_found=True, after_sleep=0.3)
-        return self.wait_page(*destinations)
 
     def open_daily(self):
         page = self.wait_page('world', 'terminal', 'weekly', 'daily')
@@ -88,17 +28,16 @@ class AndroidDailyTask(BaseTask):
             if self.find_one('world_guide', frame=frame):
                 page = self.navigate('world', 'world_guide', 'daily', 'weekly')
             else:
-                page = self.navigate('world', 'world_terminal', 'terminal')
+                page = self.open_terminal()
         if page == 'terminal':
             page = self.navigate('terminal', 'terminal_guide', 'daily', 'weekly')
         if page == 'weekly':
-            self.navigate('weekly', 'daily_inactive', 'daily')
+            tab = self.guide_tab('daily_inactive', self.verified_frame('weekly'))
+            self.click_box(tab, raise_if_not_found=True, after_sleep=0.3)
+            self.wait_page('daily')
 
     def return_to_world(self):
-        page = self.navigate('daily', 'guide_close', 'terminal', 'world')
-        if page == 'terminal':
-            self.navigate('terminal', 'terminal_close', 'world')
-        self.verified_frame('world')
+        self.close_menu('daily', 'guide_close')
 
     def activity(self, frame):
         # The last chest unlocks at 100 but the counter can go past it.
@@ -248,8 +187,7 @@ class AndroidDailyTask(BaseTask):
             if progress['chests'][level] != 'ready':
                 continue
             self.tap_chest(level, progress['activity'])
-            self.wait_page('reward')
-            self.navigate('reward', 'reward_continue', 'daily')
+            self.dismiss_reward('daily')
             progress = self.progress(self.verified_frame('daily'))
             if progress['chests'][level] != 'claimed':
                 raise RuntimeError('Chest collection unconfirmed, stopping without retry')

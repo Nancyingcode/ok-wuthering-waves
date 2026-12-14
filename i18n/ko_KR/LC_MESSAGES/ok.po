@@ -2172,3 +2172,24 @@ msgstr "상태를 알 수 없는 상자"
 
 msgid "Chests collected this run"
 msgstr "이번에 수령한 상자"
+
+msgid "Collect mail rewards"
+msgstr "우편 보상 수령"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "우편을 삭제하지 않고 첨부 보상을 수령합니다."
+
+msgid "Mail rewards collected"
+msgstr "이번 우편 보상 수령 여부"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "선약 방송 보상 수령"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "레벨이나 유료 채널을 구매하지 않고 임무 경험치와 해제된 레벨 보상을 수령합니다."
+
+msgid "Podcast EXP collected"
+msgstr "이번 방송 경험치 수령 여부"
+
+msgid "Podcast level rewards collected"
+msgstr "이번 방송 레벨 보상 수령 여부"

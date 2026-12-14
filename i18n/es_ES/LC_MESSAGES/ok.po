@@ -2154,3 +2154,24 @@ msgstr "Cofres sin identificar"
 
 msgid "Chests collected this run"
 msgstr "Cofres recogidos esta vez"
+
+msgid "Collect mail rewards"
+msgstr "Recoger recompensas del correo"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "Recoge los adjuntos sin eliminar mensajes."
+
+msgid "Mail rewards collected"
+msgstr "Adjuntos recogidos en esta ejecución"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "Recoger recompensas del pase de batalla"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "Recoge la EXP de las misiones y las recompensas desbloqueadas sin comprar niveles ni mejorar el pase."
+
+msgid "Podcast EXP collected"
+msgstr "EXP del pase recogida"
+
+msgid "Podcast level rewards collected"
+msgstr "Recompensas de nivel recogidas"

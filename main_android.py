@@ -5,9 +5,8 @@ import os
 from pathlib import Path
 import sys
 
-from scripts.mumu_daily import daily_config
+from scripts.mumu_daily import ANDROID_TASKS, daily_config
 from scripts.mumu_probe import MuMuProbe, mumu_config
-from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 
 ROOT = Path(__file__).resolve().parent
 
@@ -34,7 +33,7 @@ def installed_manager():
 
 def android_config(manager, index=3, backend='ipc'):
     config = mumu_config(manager, index, backend, mcp=False)
-    config.update(daily_config(tasks=(AndroidDailyTask, AndroidDailyClaimTask)))
+    config.update(daily_config(tasks=ANDROID_TASKS))
     config.update({
         'gui': {'type': 'qt'},
         'gui_title': f'OK-WW Android · MuMu {index}',

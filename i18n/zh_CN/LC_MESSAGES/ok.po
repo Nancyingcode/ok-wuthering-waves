@@ -2217,3 +2217,24 @@ msgstr "状态未知的宝箱"
 
 msgid "Chests collected this run"
 msgstr "本次领取宝箱"
+
+msgid "Collect mail rewards"
+msgstr "领取邮件奖励"
+
+msgid "Collect mail attachments without deleting any messages."
+msgstr "领取邮件附件，保留所有邮件。"
+
+msgid "Mail rewards collected"
+msgstr "本次领取了邮件附件"
+
+msgid "Collect Pioneer Podcast rewards"
+msgstr "领取先约电台奖励"
+
+msgid "Collect task EXP and unlocked level rewards without buying levels or upgrading the pass."
+msgstr "领取电台任务经验和已解锁的等级奖励，不购买等级或解锁付费频道。"
+
+msgid "Podcast EXP collected"
+msgstr "本次领取了电台经验"
+
+msgid "Podcast level rewards collected"
+msgstr "本次领取了电台等级奖励"
