@@ -23,6 +23,11 @@ class Globals:
         self.mini_map_arrow = None
         self.logged_in = False
 
+    def on_show_main_window(self, window):
+        from src.gui.PlatformSwitch import PlatformSwitch
+
+        self.platform_switch = PlatformSwitch(window)
+
     @property
     def yolo_model(self):
         if self._yolo_model is None:

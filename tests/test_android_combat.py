@@ -7,7 +7,7 @@ from unittest.mock import Mock, call, patch
 import cv2
 from ok.feature.FeatureSet import FeatureSet
 
-from scripts.mumu_daily import daily_config
+from src.mumu import daily_config
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import ATTACK, ECHO, AndroidAutoCombatTask, enemy_visible
 from src.task.AndroidCombatTask import SKILL, AndroidCombatTask, portraits, return_slot, skill_cooldown

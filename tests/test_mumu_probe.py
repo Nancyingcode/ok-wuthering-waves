@@ -5,7 +5,8 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from scripts.mumu_notice_probe import PACKAGE, Task, on_start_screen, scroll_position
-from scripts.mumu_probe import MuMuDeviceManager, instance_info, sample_frames
+from scripts.mumu_probe import sample_frames
+from src.mumu import MuMuDeviceManager, instance_info
 
 
 class TestMuMuProbe(unittest.TestCase):
@@ -13,7 +14,7 @@ class TestMuMuProbe(unittest.TestCase):
         self.info = dict(error_code=0, index='3', adb_host_ip='127.0.0.1', adb_port=16480,
                          is_android_started=True, pid=1234, android_version='15.0')
 
-    @patch('scripts.mumu_probe.subprocess.run')
+    @patch('src.mumu.subprocess.run')
     def test_only_selected_running_local_instance_is_accepted(self, run):
         run.return_value.stdout = json.dumps(self.info).encode()
         self.assertEqual(instance_info('MuMuManager.exe', 3), self.info)
@@ -24,7 +25,7 @@ class TestMuMuProbe(unittest.TestCase):
                 run.return_value.stdout = json.dumps({**self.info, field: value}).encode()
                 instance_info('MuMuManager.exe', 3)
 
-    @patch('scripts.mumu_probe.instance_info')
+    @patch('src.mumu.instance_info')
     def test_restarted_instance_or_changed_app_stops_probe(self, info):
         manager = MuMuDeviceManager.__new__(MuMuDeviceManager)
         manager.instance = self.info

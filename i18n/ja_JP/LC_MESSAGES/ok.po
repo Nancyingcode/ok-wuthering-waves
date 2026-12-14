@@ -2229,3 +2229,24 @@ msgstr "確認済みの戦闘入力回数"
 
 msgid "Completed rotations"
 msgstr "完了したローテーション数"
+
+msgid "Platform"
+msgstr "プラットフォーム"
+
+msgid "MuMu instance"
+msgstr "MuMu インスタンス番号"
+
+msgid "Stop tasks and pause capture before switching platforms."
+msgstr "タスクを停止してキャプチャを一時停止してから、プラットフォームを切り替えてください。"
+
+msgid "Connecting to MuMu…"
+msgstr "MuMu に接続中…"
+
+msgid "Could not switch platforms"
+msgstr "プラットフォームを切り替えられませんでした"
+
+msgid "Capture is busy. Resume capture, pause it again and retry."
+msgstr "キャプチャは処理中です。再開してからもう一度一時停止し、再試行してください。"
+
+msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
+msgstr "選択した MuMu インスタンスを起動し、MuMuManager.exe のパスを確認してください。"

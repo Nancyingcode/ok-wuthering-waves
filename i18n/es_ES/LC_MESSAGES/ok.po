@@ -2214,3 +2214,24 @@ msgstr "Acciones de combate confirmadas"
 
 msgid "Completed rotations"
 msgstr "Rotaciones completadas"
+
+msgid "Platform"
+msgstr "Plataforma"
+
+msgid "MuMu instance"
+msgstr "Instancia de MuMu"
+
+msgid "Stop tasks and pause capture before switching platforms."
+msgstr "Detén las tareas y pausa la captura antes de cambiar de plataforma."
+
+msgid "Connecting to MuMu…"
+msgstr "Conectando con MuMu…"
+
+msgid "Could not switch platforms"
+msgstr "No se pudo cambiar de plataforma"
+
+msgid "Capture is busy. Resume capture, pause it again and retry."
+msgstr "La captura está ocupada. Reanúdala, vuelve a pausarla e inténtalo de nuevo."
+
+msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
+msgstr "Inicia la instancia de MuMu seleccionada y verifica la ruta de MuMuManager.exe."

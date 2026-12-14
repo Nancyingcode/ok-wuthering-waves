@@ -1,6 +1,6 @@
 """Probe a running MuMu instance without starting the game or the PC task list.
 
-From the repository root with the android extra installed, run
+From the repository root with the project dependencies installed, run
 python -m scripts.mumu_probe --manager PATH_TO_MuMuManager.exe --index 3
     --backend ipc --package com.kurogame.mingchao
 
@@ -13,90 +13,13 @@ import argparse
 from datetime import datetime
 import json
 from pathlib import Path
-import subprocess
 from time import perf_counter
-from types import SimpleNamespace
 
 import cv2
 import numpy as np
 from ok import OK, og
-from ok.device.DeviceManager import DeviceManager
 
-
-def instance_info(manager, index):
-    result = subprocess.run(
-        [str(manager), 'info', '-v', str(index)], capture_output=True, check=True,
-        creationflags=subprocess.CREATE_NO_WINDOW, timeout=10,
-    )
-    info = json.loads(result.stdout)
-    if info.get('error_code') != 0 or str(info.get('index')) != str(index):
-        raise RuntimeError(f'Cannot identify MuMu instance {index}')
-    if info.get('is_android_started') is not True or info.get('adb_host_ip') != '127.0.0.1':
-        raise RuntimeError(f'MuMu {index} is not running with local ADB')
-    port = info.get('adb_port')
-    if not isinstance(port, int) or not 1 <= port <= 65535:
-        raise RuntimeError(f'Invalid ADB port for MuMu {index}')
-    return info
-
-
-class MuMuDeviceManager(DeviceManager):
-    """Pin capture and input to the same instance, even when other ADB devices appear."""
-
-    def __init__(self, config, exit_event, global_config):
-        from adbutils import AdbClient
-        from ok.alas.emulator_windows import Emulator
-
-        super().__init__(config, exit_event, global_config)
-        self.manager = Path(config['manager'])
-        self.index = config['index']
-        self.instance = instance_info(self.manager, self.index)
-        address = f"127.0.0.1:{self.instance['adb_port']}"
-        # The default discovery path can select another online device and restart
-        # shared adb processes on errors. Only connect to the requested endpoint.
-        client = AdbClient(host='127.0.0.1', socket_timeout=5)
-        client.connect(address, timeout=5)
-        self.bound_device = client.device(serial=address)
-        if self.bound_device.get_state() != 'device':
-            raise RuntimeError(f'{address} is offline')
-        name = f"MuMuPlayer-{self.instance['android_version']}-{self.index}"
-        # Qt checks the emulator type before offering IPC in the capture list.
-        emulator = SimpleNamespace(name=name, player_id=self.index, path=str(self.manager), type=Emulator.MuMuPlayer12)
-        self.device_dict[name] = dict(address=address, device='adb', connected=True, imei=name,
-                                      nick=name, player_id=self.index, emulator=emulator)
-        self.config['preferred'] = name
-        self.config['capture'] = config['backend']
-        self.do_start()
-
-    @property
-    def device(self):
-        return self.bound_device
-
-    def do_refresh(self, current=False):
-        from ok.core.events import communicate
-
-        # Starting a registered task also requests a refresh. Keep discovery
-        # pinned even if a second emulator connected after initialization.
-        device = self.get_preferred_device()
-        try:
-            self.verify_target(None)
-            device['connected'] = True
-        except Exception:
-            device['connected'] = False
-            raise
-        finally:
-            communicate.adb_devices.emit(True)
-
-    def verify_target(self, package):
-        current = instance_info(self.manager, self.index)
-        if any(current[key] != self.instance[key] for key in ('pid', 'adb_port', 'android_version')):
-            raise RuntimeError('MuMu instance changed during the probe')
-        app = self.device.app_current()
-        foreground = app.package if app else None
-        if not foreground:
-            raise RuntimeError('Cannot identify the foreground app')
-        if package and foreground != package:
-            raise RuntimeError(f'Expected {package}, found {foreground}')
-        return foreground
+from src.mumu import MuMuDeviceManager
 
 
 class MuMuProbe(OK):

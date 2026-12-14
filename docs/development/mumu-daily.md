@@ -1,18 +1,15 @@
 # MuMu 安卓云鸣潮任务
 
-在 Windows 电脑的仓库根目录运行 Python。先在 MuMu 里手动进入国服简体中文大世界，保持游戏在模拟器前台。当前适配 1280×720 横屏，日常任务支持默认触控布局和云鸣潮的手柄提示布局。云鸣潮的浮窗需避开菜单入口和列表按钮。只有手动启动战斗类任务才会操作角色，脚本不会自动登录、购买时长或消耗波片。
+先在 MuMu 里手动进入国服简体中文大世界，保持游戏在模拟器前台。当前适配 1280×720 横屏，日常任务支持默认触控布局和云鸣潮的手柄提示布局。云鸣潮的浮窗需避开菜单入口和列表按钮。只有手动启动战斗类任务才会操作角色，脚本不会自动登录、购买时长或消耗波片。
 
 ## Qt 任务界面
 
-项目虚拟环境需包含 `pyproject.toml` 的 `android` 扩展及原有 OCR 依赖。已有完整开发环境可以用 `.\.venv\Scripts\python.exe -m pip install "ok-script[adb]==2.0.22"` 补齐模拟器依赖。
+使用原有 OK-WW 启动器或 `main.py`。启动时默认使用 PC，未安装 MuMu 也可以使用 PC 功能。当前依赖清单已包含 ADB，旧开发环境可用 `.\.venv\Scripts\python.exe -m pip install "ok-script[adb]==2.0.22"` 补齐。
 
-在 PowerShell 中启动独立的安卓窗口。默认从注册表查找 MuMuPlayer，选用 3 号实例、云鸣潮和 IPC。
-
-```powershell
-.\.venv\Scripts\pythonw.exe .\main_android.py
-```
-
-打开「任务」页，在相应卡片上点击「开始」。打开窗口本身不会领奖或战斗。
+1. 在「截图方式」页填写「MuMu 实例编号」（初始为 3）。程序默认从注册表查找 MuMuPlayer，也可点击文件夹按钮选择 `MuMuManager.exe`。
+2. 将「运行平台」从「PC」切换到「Android · MuMu」。连接成功后核对设备名称和编号，连接失败时保留 PC。切换本身不会启动游戏、领奖或战斗。
+3. 打开原「任务」页，在对应卡片上点击「开始」。安卓模式仅显示六项任务，PC 触发器和专属页面暂时隐藏。
+4. 需要切回 PC 时，先停止执行中和排队的任务，在「截图方式」页暂停运行，再将「运行平台」选回「PC」。更换实例或实例重启后，也请先切回 PC 再重新连接。
 
 - **查询每日进度** 读取活跃度、波片消耗、任务积分和各档宝箱状态，保留可领取奖励。
 - **领取每日奖励** 复核可领取项后操作，展示活跃度变化和本次领取的宝箱档位。再次启动查询仍为只读。
@@ -21,9 +18,9 @@
 
 信息表中 `?` 表示无法确认，`—` 表示没有对应档位。邮件和电台分项显示本次是否领取，已领时重跑会跳过。停止会中断当前操作，已经领取的奖励不会撤销。可从大世界、终端或对应任务页面重新开始。邮箱请保持「全部邮件」并回到列表顶部。遇到登录、断线、自选奖励或未知弹窗，请先手动处理。
 
-采集页的「原生」选项对应 MuMu IPC。交互栏显示框架的 ADBInteraction，选中 IPC 时点击和滑动也使用 IPC。找不到安装路径时可加 `--manager 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'`。实例重启后请重新打开安卓窗口。开发调试时可换用 `python.exe` 查看控制台输出。
+「截图方式」页默认选择「原生」（MuMu IPC）。交互栏显示框架的 ADBInteraction，选中 IPC 时点击和滑动也使用 IPC。日常任务可在「截图方式」页改用 ADB，战斗任务需要 IPC。
 
-安卓窗口的运行目录位于 `configs/android/mumu-3/`，与 PC 入口隔离。请勿在同一实例同时执行命令行任务和 Qt 任务。
+连接成功后记住实例编号。各实例沿用原有的任务设置目录，例如 `configs/android/mumu-3/configs/`。请勿在同一实例同时执行命令行任务和 Qt 任务。
 
 ## 验证战斗操作
 
@@ -73,7 +70,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_combat.py tests/test_mumu_probe.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_combat.py tests/test_mumu_probe.py tests/test_platform_switch.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。

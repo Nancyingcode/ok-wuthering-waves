@@ -2232,3 +2232,24 @@ msgstr "확인된 전투 입력 횟수"
 
 msgid "Completed rotations"
 msgstr "완료한 사이클 수"
+
+msgid "Platform"
+msgstr "플랫폼"
+
+msgid "MuMu instance"
+msgstr "MuMu 인스턴스 번호"
+
+msgid "Stop tasks and pause capture before switching platforms."
+msgstr "작업을 중지하고 캡처를 일시 정지한 후 플랫폼을 전환하세요."
+
+msgid "Connecting to MuMu…"
+msgstr "MuMu에 연결 중…"
+
+msgid "Could not switch platforms"
+msgstr "플랫폼 전환 실패"
+
+msgid "Capture is busy. Resume capture, pause it again and retry."
+msgstr "캡처가 진행 중입니다. 캡처를 재개한 후 다시 일시 정지하고 재시도하세요."
+
+msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
+msgstr "선택한 MuMu 인스턴스를 시작하고 MuMuManager.exe 경로를 확인하세요."

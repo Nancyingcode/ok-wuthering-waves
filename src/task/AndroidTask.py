@@ -3,7 +3,7 @@
 import re
 
 import numpy as np
-from ok import BaseTask, Box
+from ok import BaseTask, Box, Config
 
 PACKAGES = {'cloud': 'com.kuro.cloudgame', 'native': 'com.kurogame.mingchao'}
 
@@ -17,13 +17,18 @@ def read_number(boxes, pattern, maximum=None):
 class AndroidTask(BaseTask):
     report = None
 
+    def load_config(self):
+        # Keep per-instance settings from the former Android launcher without changing the PC working directory.
+        self.config = Config(self.__class__.__name__, self.default_config,
+                             folder=self.executor.device_manager.task_folder, validator=self.validate)
+
     def guide_tab(self, name, frame):
         # Controller shoulder-button hints shift both tabs 46 pixels right.
         x = 375 if name == 'weekly_tab' else 177
         return self.find_one(name, frame=frame, box=Box(x, 75, 150, 39))
 
     def verify_target(self):
-        package = PACKAGES[self.executor.config['client']]
+        package = PACKAGES[self.executor.config.get('client', 'cloud')]
         self.executor.device_manager.verify_target(package)
 
     def page(self, frame):
