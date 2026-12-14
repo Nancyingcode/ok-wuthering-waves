@@ -2256,3 +2256,24 @@ msgstr "已切换角色"
 
 msgid "Original character restored"
 msgstr "已切回原角色"
+
+msgid "Fixed team auto combat"
+msgstr "固定队伍自动战斗"
+
+msgid "Hiyuki, Lucilla and Suisui. Use IPC and touch controls. Wait for an enemy health bar and fight one encounter."
+msgstr "绯雪、洛瑟菈、穗穗。仅限 IPC 触屏布局，识别到敌方血条后自动战斗一场。"
+
+msgid "Practice one rotation"
+msgstr "无敌人也演练一轮"
+
+msgid "Use skills and switch back once without requiring an enemy."
+msgstr "无需敌方血条，依次施放技能并切回起始角色后停止。"
+
+msgid "Confirmed switches"
+msgstr "已确认切人次数"
+
+msgid "Confirmed combat inputs"
+msgstr "已确认战斗按键次数"
+
+msgid "Completed rotations"
+msgstr "已完成循环轮数"

@@ -11,12 +11,14 @@ import json
 from pathlib import Path
 
 from scripts.mumu_probe import MuMuProbe, mumu_config
+from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import PACKAGES
 
-ANDROID_TASKS = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask)
+ANDROID_TASKS = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask,
+                 AndroidCombatTask, AndroidAutoCombatTask)
 
 
 def daily_config(client='cloud', *, tasks=(AndroidDailyTask,)):

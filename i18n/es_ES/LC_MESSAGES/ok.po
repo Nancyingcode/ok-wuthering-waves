@@ -2193,3 +2193,24 @@ msgstr "Cambio de personaje"
 
 msgid "Original character restored"
 msgstr "Regreso al personaje original"
+
+msgid "Fixed team auto combat"
+msgstr "Combate automático con equipo fijo"
+
+msgid "Hiyuki, Lucilla and Suisui. Use IPC and touch controls. Wait for an enemy health bar and fight one encounter."
+msgstr "Hiyuki, Lucilla y Suisui. Con IPC y controles táctiles, inicia un combate al detectar una barra de vida enemiga."
+
+msgid "Practice one rotation"
+msgstr "Practicar una rotación sin enemigos"
+
+msgid "Use skills and switch back once without requiring an enemy."
+msgstr "Usa habilidades sin necesidad de enemigos y termina al volver al personaje inicial."
+
+msgid "Confirmed switches"
+msgstr "Cambios confirmados"
+
+msgid "Confirmed combat inputs"
+msgstr "Acciones de combate confirmadas"
+
+msgid "Completed rotations"
+msgstr "Rotaciones completadas"

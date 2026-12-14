@@ -22,14 +22,17 @@ def pressed(frame, center, radius):
     return gold.mean() > 0.65
 
 
-def skill_cooldown(frame):
+def skill_cooldown(frame, center=SKILL):
     # The decimal point moves right for a two-digit cooldown. Match the
     # white dot and its dark outline rather than a specific character icon.
-    digits = frame[643:649, 909:925].min(axis=2)
-    for offset in (3, 10):
+    x, y = center
+    digits = frame[y + 6:y + 12, x - 3:x + 13].min(axis=2)
+    for offset in (2, 3, 9, 10):
         dot = digits[:3, offset:offset + 3]
         below = digits[4:, offset:offset + 3]
-        if dot.mean() > 225 and below.mean() < 110:
+        # The translucent echo icon can brighten the bottom outline.
+        sides = digits[:3, [offset - 2, offset + 4]]
+        if dot.mean() > 225 and below.mean() < 155 and sides.mean() < 135:
             return True
     return False
 
@@ -60,23 +63,22 @@ def return_slot(before, after):
         return 1 - kept[0]
 
 
-class AndroidCombatTask(AndroidTask):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.name = 'Test combat controls'
-        self.description = ('IPC and touch layout only. In an open area, move forward, jump, cast a skill, '
-                            'switch and switch back.')
+class AndroidCombatBase(AndroidTask):
+    layout_attempts = 1
 
     def ready(self, frame):
-        return (frame is not None and self.page(frame) == 'world' and team_visible(frame)
+        return (frame is not None and self.page(frame) == 'world'
                 and self.find_one('world_jump', frame=frame) is not None)
 
     def combat_frame(self):
-        self.verify_target()
-        frame = self.next_frame()
-        if not self.ready(frame):
-            raise RuntimeError('Expected the default touch layout and two visible teammates')
-        return frame
+        for attempt in range(self.layout_attempts):
+            if attempt:
+                self.sleep(0.1)
+            self.verify_target()
+            frame = self.next_frame()
+            if self.ready(frame):
+                return frame
+        raise RuntimeError('Expected the default combat touch layout')
 
     def wait_for_touch(self, touch, confirmed, message):
         # Cloud frames can lag input. Sample the same press without sending
@@ -91,6 +93,17 @@ class AndroidCombatTask(AndroidTask):
             if confirmed(frame):
                 return
         raise RuntimeError(message)
+
+
+class AndroidCombatTask(AndroidCombatBase):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = 'Test combat controls'
+        self.description = ('IPC and touch layout only. In an open area, move forward, jump, cast a skill, '
+                            'switch and switch back.')
+
+    def ready(self, frame):
+        return super().ready(frame) and team_visible(frame)
 
     def move_and_jump(self, touch):
         def forward(frame):

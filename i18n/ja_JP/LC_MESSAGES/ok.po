@@ -2208,3 +2208,24 @@ msgstr "キャラ交代"
 
 msgid "Original character restored"
 msgstr "元のキャラに復帰"
+
+msgid "Fixed team auto combat"
+msgstr "固定チーム自動戦闘"
+
+msgid "Hiyuki, Lucilla and Suisui. Use IPC and touch controls. Wait for an enemy health bar and fight one encounter."
+msgstr "緋雪、ルシラー、Suisui 用。IPC とタッチ操作で敵の HP バーを検出し、1 戦だけ自動で戦います。"
+
+msgid "Practice one rotation"
+msgstr "敵がいなくても1周練習"
+
+msgid "Use skills and switch back once without requiring an enemy."
+msgstr "敵がいなくてもスキルを順に使い、元のキャラに戻って終了します。"
+
+msgid "Confirmed switches"
+msgstr "確認済みの交代回数"
+
+msgid "Confirmed combat inputs"
+msgstr "確認済みの戦闘入力回数"
+
+msgid "Completed rotations"
+msgstr "完了したローテーション数"
