@@ -83,6 +83,18 @@
       "file_name": "terminal_pad.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 15,
+      "file_name": "combat_touch.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 16,
+      "file_name": "combat_jump.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -592,6 +604,32 @@
       ],
       "area": 2403.0,
       "iscrowd": 0
+    },
+    {
+      "id": 86,
+      "image_id": 15,
+      "category_id": 41,
+      "bbox": [
+        1105.0,
+        475.0,
+        60.0,
+        65.0
+      ],
+      "area": 3900.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 87,
+      "image_id": 16,
+      "category_id": 42,
+      "bbox": [
+        147.0,
+        424.0,
+        111.0,
+        28.0
+      ],
+      "area": 3108.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -788,6 +826,16 @@
     {
       "id": 40,
       "name": "terminal_pad_guide",
+      "supercategory": ""
+    },
+    {
+      "id": 41,
+      "name": "world_jump",
+      "supercategory": ""
+    },
+    {
+      "id": 42,
+      "name": "stick_forward",
       "supercategory": ""
     }
   ]

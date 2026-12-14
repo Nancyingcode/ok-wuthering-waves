@@ -37,7 +37,8 @@ class AndroidTask(BaseTask):
             # Normalized template scores stay high under the disconnect overlay.
             return np.mean(box.crop_frame(frame).min(axis=2) > 210) > 0.05
 
-        if visible('world_terminal') and visible('world_run'):
+        # Sprint can be replaced by a character action after casting a skill.
+        if visible('world_terminal') and (visible('world_run') or visible('world_jump')):
             return 'world'
         if visible('world_pad_menu') and visible('world_pad_run'):
             return 'world'

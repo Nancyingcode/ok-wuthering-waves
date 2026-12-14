@@ -1,4 +1,4 @@
-# MuMu 安卓云鸣潮每日进度与领奖
+# MuMu 安卓云鸣潮任务
 
 在 Windows 电脑的仓库根目录运行 Python。先在 MuMu 里手动进入国服简体中文大世界，保持游戏在模拟器前台。当前适配 1280×720 横屏，支持默认触控布局和云鸣潮的手柄提示布局。云鸣潮的浮窗需避开菜单入口和列表按钮。脚本不会自动登录、购买时长、执行战斗或消耗波片。
 
@@ -24,6 +24,16 @@
 采集页的「原生」选项对应 MuMu IPC。交互栏显示框架的 ADBInteraction，选中 IPC 时点击和滑动也使用 IPC。找不到安装路径时可加 `--manager 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'`。实例重启后请重新打开安卓窗口。开发调试时可换用 `python.exe` 查看控制台输出。
 
 安卓窗口的运行目录位于 `configs/android/mumu-3/`，与 PC 入口隔离。请勿在同一实例同时执行命令行任务和 Qt 任务。
+
+## 验证战斗操作
+
+第五张任务卡「验证战斗操作」是一次性实机测试。仅支持 MuMu IPC、1280×720 默认触屏布局，要求大世界右侧能看到两名候补队友。切到触屏布局，找前方有空地的安全位置，等角色站稳且共鸣技能可用后再开始。请勿同时手动操作。
+
+1. 短推虚拟摇杆，保持前进时用第二指按跳跃。同一帧出现前推标记和跳跃键光圈才算通过。
+2. 落地后短按共鸣技能，检查冷却倒计时。没有明确冷却标记的角色可能无法通过。
+3. 切换至第一名候补队友，比较两张头像的位置，再切回原角色并复核。信息表逐项显示通过的操作。
+
+测试会改变角色位置并使用技能，不会自动走回起点。停止时会释放按住的触点。若在切人后停止或界面变化导致头像无法确认，需手动检查当前角色。无法确认按键反馈时不重试，不回退到 ADB 模拟双指。此任务不包含自动战斗或副本流程。
 
 ## 命令行（仅每日活跃度）
 
@@ -52,7 +62,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_mumu_probe.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_combat.py tests/test_mumu_probe.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。

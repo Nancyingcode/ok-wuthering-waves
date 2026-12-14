@@ -2190,3 +2190,21 @@ msgstr "今回のラジオ経験値受取"
 
 msgid "Podcast level rewards collected"
 msgstr "今回のラジオレベル報酬受取"
+
+msgid "Test combat controls"
+msgstr "戦闘操作テスト"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "IPC・タッチ操作専用。開けた場所で前進ジャンプ、共鳴スキルの発動、交代を行い、元のキャラに戻します。"
+
+msgid "Forward movement and jump"
+msgstr "前進ジャンプ"
+
+msgid "Resonance skill cast"
+msgstr "共鳴スキル発動"
+
+msgid "Character switched"
+msgstr "キャラ交代"
+
+msgid "Original character restored"
+msgstr "元のキャラに復帰"

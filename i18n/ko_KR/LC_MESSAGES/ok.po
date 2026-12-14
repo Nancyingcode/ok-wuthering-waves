@@ -2193,3 +2193,21 @@ msgstr "이번 방송 경험치 수령 여부"
 
 msgid "Podcast level rewards collected"
 msgstr "이번 방송 레벨 보상 수령 여부"
+
+msgid "Test combat controls"
+msgstr "전투 조작 테스트"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "IPC 터치 조작 전용입니다. 탁 트인 곳에서 전진 점프, 공명 스킬 사용, 캐릭터 교체 후 원래 캐릭터로 복귀합니다."
+
+msgid "Forward movement and jump"
+msgstr "전진 점프"
+
+msgid "Resonance skill cast"
+msgstr "공명 스킬 사용"
+
+msgid "Character switched"
+msgstr "캐릭터 교체"
+
+msgid "Original character restored"
+msgstr "원래 캐릭터로 복귀"

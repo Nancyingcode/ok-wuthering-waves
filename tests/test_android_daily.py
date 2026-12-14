@@ -11,6 +11,7 @@ from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
 from main_android import android_config
 from scripts.mumu_daily import daily_config
+from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import read_number
@@ -57,7 +58,7 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertFalse(config['mcp']['enabled'])
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
-        tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask)
+        tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask)
         self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
         claim = self.make_task(AndroidDailyClaimTask)

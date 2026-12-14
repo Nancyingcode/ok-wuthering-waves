@@ -2175,3 +2175,21 @@ msgstr "EXP del pase recogida"
 
 msgid "Podcast level rewards collected"
 msgstr "Recompensas de nivel recogidas"
+
+msgid "Test combat controls"
+msgstr "Probar controles de combate"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "Solo con IPC y controles táctiles. En un lugar despejado, avanza, salta, usa la habilidad de resonancia y cambia de personaje de ida y vuelta."
+
+msgid "Forward movement and jump"
+msgstr "Avance y salto"
+
+msgid "Resonance skill cast"
+msgstr "Habilidad de resonancia usada"
+
+msgid "Character switched"
+msgstr "Cambio de personaje"
+
+msgid "Original character restored"
+msgstr "Regreso al personaje original"

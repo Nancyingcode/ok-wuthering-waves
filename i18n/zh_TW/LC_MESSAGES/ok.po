@@ -2316,3 +2316,21 @@ msgstr "本次領取了電臺經驗"
 
 msgid "Podcast level rewards collected"
 msgstr "本次領取了電臺等級獎勵"
+
+msgid "Test combat controls"
+msgstr "驗證戰鬥操作"
+
+msgid "IPC and touch layout only. In an open area, move forward, jump, cast a skill, switch and switch back."
+msgstr "僅限 IPC 觸控佈局。在空曠處前進跳躍、施放共鳴技能、切換角色並切回。"
+
+msgid "Forward movement and jump"
+msgstr "前進並跳躍"
+
+msgid "Resonance skill cast"
+msgstr "已施放共鳴技能"
+
+msgid "Character switched"
+msgstr "已切換角色"
+
+msgid "Original character restored"
+msgstr "已切回原角色"
