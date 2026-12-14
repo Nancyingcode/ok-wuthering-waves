@@ -1,0 +1,410 @@
+{
+  "images": [
+    {
+      "id": 1,
+      "file_name": "world.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 2,
+      "file_name": "terminal.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 3,
+      "file_name": "daily.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 4,
+      "file_name": "earned.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 5,
+      "file_name": "reward.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 6,
+      "file_name": "claimed.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 7,
+      "file_name": "weekly.png",
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "annotations": [
+    {
+      "id": 45,
+      "image_id": 1,
+      "category_id": 1,
+      "bbox": [
+        919.0,
+        33.0,
+        24.0,
+        26.0
+      ],
+      "area": 624.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 46,
+      "image_id": 1,
+      "category_id": 2,
+      "bbox": [
+        1181.0,
+        35.0,
+        35.0,
+        26.0
+      ],
+      "area": 910.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 47,
+      "image_id": 1,
+      "category_id": 3,
+      "bbox": [
+        1101.0,
+        602.0,
+        63.0,
+        60.0
+      ],
+      "area": 3780.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 48,
+      "image_id": 2,
+      "category_id": 4,
+      "bbox": [
+        593.0,
+        565.0,
+        85.0,
+        24.0
+      ],
+      "area": 2040.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 49,
+      "image_id": 2,
+      "category_id": 5,
+      "bbox": [
+        1210.0,
+        26.0,
+        34.0,
+        34.0
+      ],
+      "area": 1156.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 50,
+      "image_id": 2,
+      "category_id": 6,
+      "bbox": [
+        612.0,
+        473.0,
+        46.0,
+        52.0
+      ],
+      "area": 2392.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 51,
+      "image_id": 3,
+      "category_id": 7,
+      "bbox": [
+        70.0,
+        35.0,
+        75.0,
+        23.0
+      ],
+      "area": 1725.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 52,
+      "image_id": 3,
+      "category_id": 8,
+      "bbox": [
+        1189.0,
+        26.0,
+        34.0,
+        33.0
+      ],
+      "area": 1122.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 53,
+      "image_id": 3,
+      "category_id": 9,
+      "bbox": [
+        188.0,
+        82.0,
+        69.0,
+        24.0
+      ],
+      "area": 1656.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 54,
+      "image_id": 3,
+      "category_id": 10,
+      "bbox": [
+        247.0,
+        645.0,
+        54.0,
+        20.0
+      ],
+      "area": 1080.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 55,
+      "image_id": 3,
+      "category_id": 11,
+      "bbox": [
+        1099.0,
+        165.0,
+        56.0,
+        26.0
+      ],
+      "area": 1456.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 56,
+      "image_id": 3,
+      "category_id": 12,
+      "bbox": [
+        483.0,
+        625.0,
+        38.0,
+        29.0
+      ],
+      "area": 1102.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 57,
+      "image_id": 4,
+      "category_id": 13,
+      "bbox": [
+        483.0,
+        625.0,
+        38.0,
+        29.0
+      ],
+      "area": 1102.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 58,
+      "image_id": 4,
+      "category_id": 14,
+      "bbox": [
+        517.0,
+        606.0,
+        16.0,
+        16.0
+      ],
+      "area": 256.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 59,
+      "image_id": 5,
+      "category_id": 15,
+      "bbox": [
+        607.0,
+        167.0,
+        66.0,
+        35.0
+      ],
+      "area": 2310.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 60,
+      "image_id": 5,
+      "category_id": 16,
+      "bbox": [
+        583.0,
+        625.0,
+        115.0,
+        22.0
+      ],
+      "area": 2530.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 61,
+      "image_id": 6,
+      "category_id": 17,
+      "bbox": [
+        483.0,
+        621.0,
+        39.0,
+        35.0
+      ],
+      "area": 1365.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 62,
+      "image_id": 6,
+      "category_id": 18,
+      "bbox": [
+        1099.0,
+        165.0,
+        56.0,
+        26.0
+      ],
+      "area": 1456.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 63,
+      "image_id": 7,
+      "category_id": 19,
+      "bbox": [
+        386.0,
+        82.0,
+        79.0,
+        24.0
+      ],
+      "area": 1896.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 64,
+      "image_id": 7,
+      "category_id": 20,
+      "bbox": [
+        188.0,
+        82.0,
+        69.0,
+        24.0
+      ],
+      "area": 1656.0,
+      "iscrowd": 0
+    }
+  ],
+  "categories": [
+    {
+      "id": 1,
+      "name": "world_guide",
+      "supercategory": ""
+    },
+    {
+      "id": 2,
+      "name": "world_terminal",
+      "supercategory": ""
+    },
+    {
+      "id": 3,
+      "name": "world_run",
+      "supercategory": ""
+    },
+    {
+      "id": 4,
+      "name": "terminal_guide",
+      "supercategory": ""
+    },
+    {
+      "id": 5,
+      "name": "terminal_close",
+      "supercategory": ""
+    },
+    {
+      "id": 6,
+      "name": "terminal_book",
+      "supercategory": ""
+    },
+    {
+      "id": 7,
+      "name": "guide_title",
+      "supercategory": ""
+    },
+    {
+      "id": 8,
+      "name": "guide_close",
+      "supercategory": ""
+    },
+    {
+      "id": 9,
+      "name": "daily_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 10,
+      "name": "daily_activity",
+      "supercategory": ""
+    },
+    {
+      "id": 11,
+      "name": "daily_claim",
+      "supercategory": ""
+    },
+    {
+      "id": 12,
+      "name": "chest_locked",
+      "supercategory": ""
+    },
+    {
+      "id": 13,
+      "name": "chest_ready",
+      "supercategory": ""
+    },
+    {
+      "id": 14,
+      "name": "chest_dot",
+      "supercategory": ""
+    },
+    {
+      "id": 15,
+      "name": "reward_obtained",
+      "supercategory": ""
+    },
+    {
+      "id": 16,
+      "name": "reward_continue",
+      "supercategory": ""
+    },
+    {
+      "id": 17,
+      "name": "chest_claimed",
+      "supercategory": ""
+    },
+    {
+      "id": 18,
+      "name": "daily_go",
+      "supercategory": ""
+    },
+    {
+      "id": 19,
+      "name": "weekly_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 20,
+      "name": "daily_inactive",
+      "supercategory": ""
+    }
+  ]
+}
