@@ -52,6 +52,22 @@ class TestMuMuProbe(unittest.TestCase):
         self.assertEqual(stats['missing'], 1)
         self.assertEqual(stats['repeated'], 1)
 
+    @patch('ok.core.events.communicate.adb_devices.emit')
+    def test_refresh_reports_disconnect_and_recovery_without_rediscovery(self, emit):
+        manager = MuMuDeviceManager.__new__(MuMuDeviceManager)
+        manager.config = {'preferred': 'MuMu-3', 'capture': 'ipc'}
+        device = {'connected': True}
+        manager.device_dict = {'MuMu-3': device}
+        manager.verify_target = Mock(side_effect=[RuntimeError('disconnected'), 'com.kuro.cloudgame'])
+        with self.assertRaisesRegex(RuntimeError, 'disconnected'):
+            manager.do_refresh()
+        self.assertFalse(device['connected'])
+        emit.assert_called_once_with(True)
+        manager.do_refresh(current=True)
+        self.assertTrue(device['connected'])
+        self.assertEqual(emit.call_count, 2)
+        self.assertEqual(manager.config, {'preferred': 'MuMu-3', 'capture': 'ipc'})
+
     def test_reject_black_screen_and_rotation(self):
         capture = Mock()
         capture.get_frame.return_value = np.zeros((72, 128, 3), np.uint8)

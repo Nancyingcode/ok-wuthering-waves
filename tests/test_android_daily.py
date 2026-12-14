@@ -9,8 +9,9 @@ from ok import Box
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
+from main_android import android_config
 from scripts.mumu_daily import daily_config
-from src.task.AndroidDailyTask import AndroidDailyTask, CHESTS, read_number
+from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS, read_number
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,15 +34,44 @@ class TestAndroidDaily(unittest.TestCase):
         cls.ocr = ONNXPaddleOcr(use_angle_cls=False, **config['ocr']['params'])
 
     def setUp(self):
+        self.task = self.make_task(AndroidDailyTask)
+
+    def make_task(self, task_class):
         executor = SimpleNamespace(
             feature_set=self.features, device_manager=Mock(), scene=None, debug=False,
             config={'ocr': {'default': daily_config()['ocr']}, 'client': daily_config()['client']},
             ocr_lib=lambda _: self.ocr,
             blocked_by_pause=lambda: False, ocr_po_translation=None, text_fix={},
         )
-        self.task = AndroidDailyTask(executor, None)
-        self.task.click_box = Mock()
-        self.task.next_frame = Mock()
+        task = task_class(executor, None)
+        task.click_box = Mock()
+        task.next_frame = Mock()
+        return task
+
+    def test_android_qt_registration_is_isolated(self):
+        config = android_config(Path(__file__))
+        self.assertEqual(config['gui'], {'type': 'qt'})
+        self.assertEqual((config['index'], config['client'], config['backend']), (3, 'cloud', 'ipc'))
+        self.assertFalse(config['mcp']['enabled'])
+        self.assertNotIn('windows', config)
+        self.assertFalse(config.get('trigger_tasks'))
+        self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__]
+                                                   for cls in (AndroidDailyTask, AndroidDailyClaimTask)])
+        self.assertEqual(len(daily_config()['onetime_tasks']), 1)
+        claim = self.make_task(AndroidDailyClaimTask)
+        self.assertNotEqual(self.task.name, claim.name)
+        self.assertTrue(claim.claim_rewards)
+        self.assertFalse(self.task.claim_rewards)
+
+    def test_failed_restart_clears_previous_result(self):
+        self.task.report = {'activity': 110}
+        self.task.info['Daily activity'] = 110
+        self.task.executor.device_manager.verify_target.side_effect = RuntimeError('package changed')
+        with self.assertRaisesRegex(RuntimeError, 'package changed'):
+            self.task.run()
+        self.assertIsNone(self.task.report)
+        self.assertEqual(self.task.info, {})
+        self.task.click_box.assert_not_called()
 
     def test_navigation_screens(self):
         for name in ('world', 'terminal', 'daily', 'weekly', 'reward'):
@@ -101,7 +131,7 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertEqual(self.task.page(world), 'world')
         self.assertLess(self.task.scroll_thumb(top)[0], 5)
         self.assertGreater(self.task.scroll_thumb(bottom)[1], 434)
-        self.task.executor.config['claim_daily'] = True
+        self.task = self.make_task(AndroidDailyClaimTask)
         self.task.next_frame.side_effect = [top, top, bottom, bottom, world]
         self.task.swipe = Mock()
         self.task.executor.frame = bottom
@@ -112,6 +142,8 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertEqual(progress['waveplates'], 180)
         self.assertEqual(progress['chests'], {level: 'claimed' for level in CHESTS})
         self.assertEqual(progress['collected'], [])
+        self.assertEqual(self.task.info['Waveplates used'], '180/180')
+        self.assertEqual(self.task.info['Chests collected this run'], '—')
         self.task.swipe.assert_called_once()
         self.task.click_box.assert_called_once()
         self.assertEqual(self.task.click_box.call_args.args[0].name, 'guide_close')
@@ -133,7 +165,7 @@ class TestAndroidDaily(unittest.TestCase):
         earned = screenshot('earned.png')
         claimed = screenshot('claimed.png')
         reward = screenshot('reward.png')
-        self.task.executor.config['claim_daily'] = True
+        self.task = self.make_task(AndroidDailyClaimTask)
         self.task.executor.frame = earned
         self.task.executor.wait_condition = lambda check, *args, **kwargs: check()
         self.task.next_frame.side_effect = [daily, daily, earned, earned, reward, claimed, claimed,
@@ -143,6 +175,8 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertEqual(report['initial_activity'], 0)
         self.assertEqual(report['activity'], 20)
         self.assertEqual(report['collected'], [20])
+        self.assertEqual(self.task.info['Daily activity'], '0 → 20')
+        self.assertEqual(self.task.info['Chests collected this run'], [20])
         self.assertEqual([call.args[0].name for call in self.task.click_box.call_args_list],
                          ['daily_claim', 'chest_ready', 'reward_continue', 'guide_close'])
         self.task.click_box.reset_mock()

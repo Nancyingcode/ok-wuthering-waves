@@ -44,6 +44,7 @@ class MuMuDeviceManager(DeviceManager):
 
     def __init__(self, config, exit_event, global_config):
         from adbutils import AdbClient
+        from ok.alas.emulator_windows import Emulator
 
         super().__init__(config, exit_event, global_config)
         self.manager = Path(config['manager'])
@@ -58,7 +59,8 @@ class MuMuDeviceManager(DeviceManager):
         if self.bound_device.get_state() != 'device':
             raise RuntimeError(f'{address} is offline')
         name = f"MuMuPlayer-{self.instance['android_version']}-{self.index}"
-        emulator = SimpleNamespace(name=name, player_id=self.index, path=str(self.manager))
+        # Qt checks the emulator type before offering IPC in the capture list.
+        emulator = SimpleNamespace(name=name, player_id=self.index, path=str(self.manager), type=Emulator.MuMuPlayer12)
         self.device_dict[name] = dict(address=address, device='adb', connected=True, imei=name,
                                       nick=name, player_id=self.index, emulator=emulator)
         self.config['preferred'] = name
@@ -70,9 +72,19 @@ class MuMuDeviceManager(DeviceManager):
         return self.bound_device
 
     def do_refresh(self, current=False):
+        from ok.core.events import communicate
+
         # Starting a registered task also requests a refresh. Keep discovery
         # pinned even if a second emulator connected after initialization.
-        self.verify_target(None)
+        device = self.get_preferred_device()
+        try:
+            self.verify_target(None)
+            device['connected'] = True
+        except Exception:
+            device['connected'] = False
+            raise
+        finally:
+            communicate.adb_devices.emit(True)
 
     def verify_target(self, package):
         current = instance_info(self.manager, self.index)

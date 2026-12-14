@@ -2133,3 +2133,42 @@ msgstr "설정을 저장했습니다"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "실행할 계정이 더 없어 다중 계정 일일 임무를 종료합니다"
+
+msgid "Check daily activity"
+msgstr "일일 진행도 확인"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "보상 수령 없이 활동도, 결정 웨이브 플레이트 소모량과 상자 상태를 확인합니다."
+
+msgid "Collect daily rewards"
+msgstr "일일 보상 수령"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "완료한 임무의 활동도와 열린 일일 상자 보상을 수령하고 필드로 돌아갑니다."
+
+msgid "Daily activity"
+msgstr "일일 활동도"
+
+msgid "Waveplates used"
+msgstr "사용한 결정 웨이브 플레이트"
+
+msgid "Task points available"
+msgstr "수령 가능한 활동도 있음"
+
+msgid "Yes"
+msgstr "예"
+
+msgid "Available chests"
+msgstr "수령 가능한 상자"
+
+msgid "Claimed chests"
+msgstr "수령한 상자"
+
+msgid "Locked chests"
+msgstr "잠긴 상자"
+
+msgid "Unrecognized chests"
+msgstr "상태를 알 수 없는 상자"
+
+msgid "Chests collected this run"
+msgstr "이번에 수령한 상자"

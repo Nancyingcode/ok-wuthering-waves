@@ -2115,3 +2115,42 @@ msgstr "Configuración guardada"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "No quedan cuentas por ejecutar; finaliza la tarea diaria multicuenta"
+
+msgid "Check daily activity"
+msgstr "Consultar actividad diaria"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "Consulta la actividad, el gasto de placas y los cofres sin recoger recompensas."
+
+msgid "Collect daily rewards"
+msgstr "Recoger recompensas diarias"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "Recoge los puntos y los cofres diarios desbloqueados y vuelve al mundo."
+
+msgid "Daily activity"
+msgstr "Actividad diaria"
+
+msgid "Waveplates used"
+msgstr "Placas gastadas"
+
+msgid "Task points available"
+msgstr "Puntos por recoger"
+
+msgid "Yes"
+msgstr "Sí"
+
+msgid "Available chests"
+msgstr "Cofres disponibles"
+
+msgid "Claimed chests"
+msgstr "Cofres recogidos"
+
+msgid "Locked chests"
+msgstr "Cofres bloqueados"
+
+msgid "Unrecognized chests"
+msgstr "Cofres sin identificar"
+
+msgid "Chests collected this run"
+msgstr "Cofres recogidos esta vez"

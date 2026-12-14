@@ -2130,3 +2130,42 @@ msgstr "設定を保存しました"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "実行するアカウントがないため、複数アカウントのデイリータスクを終了します"
+
+msgid "Check daily activity"
+msgstr "デイリー進捗を確認"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "活躍度、結晶波片の消費量と宝箱の状態を確認します。報酬は受け取りません。"
+
+msgid "Collect daily rewards"
+msgstr "デイリー報酬を受け取る"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "獲得済みの活躍度と解放済みの宝箱を受け取り、フィールドに戻ります。"
+
+msgid "Daily activity"
+msgstr "デイリー活躍度"
+
+msgid "Waveplates used"
+msgstr "結晶波片の消費量"
+
+msgid "Task points available"
+msgstr "受け取れる活躍度あり"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "Available chests"
+msgstr "受取可能な宝箱"
+
+msgid "Claimed chests"
+msgstr "受取済みの宝箱"
+
+msgid "Locked chests"
+msgstr "未解放の宝箱"
+
+msgid "Unrecognized chests"
+msgstr "状態不明の宝箱"
+
+msgid "Chests collected this run"
+msgstr "今回受け取った宝箱"

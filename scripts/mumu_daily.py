@@ -11,15 +11,15 @@ import json
 from pathlib import Path
 
 from scripts.mumu_probe import MuMuProbe, mumu_config
-from src.task.AndroidDailyTask import AndroidDailyTask, PACKAGES
+from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, PACKAGES
 
 
-def daily_config(client='cloud'):
+def daily_config(client='cloud', *, tasks=(AndroidDailyTask,)):
     templates = Path(__file__).resolve().parents[1] / 'assets/android/templates'
     return {
         'client': client,
         'locale': 'zh_CN',
-        'onetime_tasks': [['src.task.AndroidDailyTask', 'AndroidDailyTask']],
+        'onetime_tasks': [[task.__module__, task.__name__] for task in tasks],
         'template_matching': {'template_folder': str(templates), 'default_threshold': 0.85},
         'ocr': {'lib': 'onnxocr', 'params': {'use_openvino': True, 'use_npu': False}},
     }
@@ -39,13 +39,14 @@ def main():
     if args.index < 0:
         parser.error('Require a non-negative index')
     config = mumu_config(args.manager, args.index, args.backend, args.mcp)
-    app = MuMuProbe({**config, **daily_config(args.client), 'claim_daily': args.claim})
+    task_class = AndroidDailyClaimTask if args.claim else AndroidDailyTask
+    app = MuMuProbe({**config, **daily_config(args.client, tasks=(task_class,))})
     try:
         app.device_manager.verify_target(PACKAGES[args.client])
         if args.mcp:
             app.start()
             return
-        task = app.get_onetime_task(AndroidDailyTask)
+        task = app.get_onetime_task(task_class)
         app.run_task(task)
         if task.report is None:
             raise RuntimeError('Daily task stopped without a confirmed return to the world')

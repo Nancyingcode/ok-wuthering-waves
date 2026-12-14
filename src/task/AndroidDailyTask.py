@@ -22,6 +22,12 @@ def read_number(boxes, pattern, maximum=None):
 
 class AndroidDailyTask(BaseTask):
     report = None
+    claim_rewards = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = 'Check daily activity'
+        self.description = 'Read activity, Waveplates and chest status without collecting rewards.'
 
     def verify_target(self):
         package = PACKAGES[self.executor.config['client']]
@@ -251,14 +257,46 @@ class AndroidDailyTask(BaseTask):
 
     def run(self):
         self.report = None
+        self.info_clear()
         self.verify_target()
         self.open_daily()
         before = self.progress(self.first_page())
-        progress = self.collect(before) if self.executor.config.get('claim_daily') else before
+        self.show_progress(before)
+        progress = self.collect(before) if self.claim_rewards else before
         if progress['waveplates'] is None:
             progress['waveplates'] = self.find_waveplates()
         self.return_to_world()
         claimed = [level for level in CHESTS if before['chests'][level] != 'claimed'
                    and progress['chests'][level] == 'claimed']
         self.report = dict(progress, initial_activity=before['activity'], collected=claimed)
+        self.show_progress(self.report)
         return self.report
+
+    def show_progress(self, progress):
+        points = progress['activity']
+        initial = progress.get('initial_activity')
+        waveplates = progress['waveplates']
+        activity = points if points is not None else '?'
+        if initial is not None and initial != points:
+            activity = f'{initial} → {activity}'
+        self.info_set('Daily activity', activity)
+        self.info_set('Waveplates used', f'{waveplates}/180' if waveplates is not None else '?')
+        if self.claim_rewards:
+            collected = progress.get('collected')
+            self.info_set('Chests collected this run', '…' if collected is None else collected or '—')
+        self.info_set('Task points available', {True: 'Yes', False: 'No', None: '?'}[progress['task_claimable']])
+        for state, label in [('ready', 'Available chests'), ('claimed', 'Claimed chests'),
+                             ('locked', 'Locked chests'), ('unknown', 'Unrecognized chests')]:
+            levels = [level for level, status in progress['chests'].items() if status == state]
+            if levels or state != 'unknown':
+                self.info_set(label, levels or '—')
+
+
+class AndroidDailyClaimTask(AndroidDailyTask):
+    # Separate cards keep the query read-only across restarts and queued runs.
+    claim_rewards = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = 'Collect daily rewards'
+        self.description = 'Collect earned activity points and unlocked daily chests, then return to the world.'

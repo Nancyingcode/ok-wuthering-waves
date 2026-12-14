@@ -2256,3 +2256,42 @@ msgstr "配置已儲存"
 
 msgid "No remaining account to run; finishing multi-account daily task"
 msgstr "沒有剩餘帳號需要執行，多帳號日常任務結束"
+
+msgid "Check daily activity"
+msgstr "查詢每日進度"
+
+msgid "Read activity, Waveplates and chest status without collecting rewards."
+msgstr "查看活躍度、結晶波片消耗和寶箱狀態，不領取獎勵。"
+
+msgid "Collect daily rewards"
+msgstr "領取每日獎勵"
+
+msgid "Collect earned activity points and unlocked daily chests, then return to the world."
+msgstr "領取已完成任務的活躍度和已解鎖的每日寶箱，隨後返回大世界。"
+
+msgid "Daily activity"
+msgstr "每日活躍度"
+
+msgid "Waveplates used"
+msgstr "已消耗結晶波片"
+
+msgid "Task points available"
+msgstr "有可領任務積分"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "Available chests"
+msgstr "可領取寶箱"
+
+msgid "Claimed chests"
+msgstr "已領取寶箱"
+
+msgid "Locked chests"
+msgstr "未解鎖寶箱"
+
+msgid "Unrecognized chests"
+msgstr "狀態未知的寶箱"
+
+msgid "Chests collected this run"
+msgstr "本次領取寶箱"
