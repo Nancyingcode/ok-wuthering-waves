@@ -95,6 +95,12 @@
       "file_name": "combat_jump.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 17,
+      "file_name": "combat_switched.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -630,6 +636,45 @@
       ],
       "area": 3108.0,
       "iscrowd": 0
+    },
+    {
+      "id": 89,
+      "image_id": 15,
+      "category_id": 43,
+      "bbox": [
+        1154.0,
+        166.0,
+        41.0,
+        44.0
+      ],
+      "area": 1804.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 90,
+      "image_id": 15,
+      "category_id": 44,
+      "bbox": [
+        1154.0,
+        258.0,
+        41.0,
+        44.0
+      ],
+      "area": 1804.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 91,
+      "image_id": 17,
+      "category_id": 45,
+      "bbox": [
+        1154.0,
+        166.0,
+        41.0,
+        44.0
+      ],
+      "area": 1804.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -836,6 +881,21 @@
     {
       "id": 42,
       "name": "stick_forward",
+      "supercategory": ""
+    },
+    {
+      "id": 43,
+      "name": "team_lucilla",
+      "supercategory": ""
+    },
+    {
+      "id": 44,
+      "name": "team_suisui",
+      "supercategory": ""
+    },
+    {
+      "id": 45,
+      "name": "team_hiyuki",
       "supercategory": ""
     }
   ]

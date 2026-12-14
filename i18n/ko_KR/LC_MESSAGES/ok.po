@@ -2211,3 +2211,24 @@ msgstr "캐릭터 교체"
 
 msgid "Original character restored"
 msgstr "원래 캐릭터로 복귀"
+
+msgid "Fixed team auto combat"
+msgstr "고정 파티 자동 전투"
+
+msgid "Hiyuki, Lucilla and Suisui. Use IPC and touch controls. Wait for an enemy health bar and fight one encounter."
+msgstr "히유키, 루실라, Suisui 전용. IPC와 터치 조작으로 적 체력 바를 감지하면 한 번 전투합니다."
+
+msgid "Practice one rotation"
+msgstr "적이 없어도 한 사이클 연습"
+
+msgid "Use skills and switch back once without requiring an enemy."
+msgstr "적이 없어도 스킬을 순서대로 사용한 후 처음 캐릭터로 돌아와 종료합니다."
+
+msgid "Confirmed switches"
+msgstr "확인된 교체 횟수"
+
+msgid "Confirmed combat inputs"
+msgstr "확인된 전투 입력 횟수"
+
+msgid "Completed rotations"
+msgstr "완료한 사이클 수"

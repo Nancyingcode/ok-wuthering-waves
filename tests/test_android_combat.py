@@ -1,17 +1,22 @@
 import unittest
+from itertools import count
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+import cv2
 from ok.feature.FeatureSet import FeatureSet
 
 from scripts.mumu_daily import daily_config
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidCombatTask import AndroidCombatTask, portraits, return_slot, skill_cooldown
-from tests.test_android_daily import screenshot
+from src.task.AndroidAutoCombatTask import ATTACK, ECHO, AndroidAutoCombatTask, enemy_visible
+from src.task.AndroidCombatTask import SKILL, AndroidCombatTask, portraits, return_slot, skill_cooldown
+from tests.test_android_daily import ROOT, screenshot
 
 
-class TestAndroidCombat(unittest.TestCase):
+class AndroidCombatCase(unittest.TestCase):
+    task_class = AndroidCombatTask
+
     @classmethod
     def setUpClass(cls):
         cls.features = FeatureSet(False, None, 0.002, 0.002, **daily_config()['template_matching'])
@@ -26,11 +31,13 @@ class TestAndroidCombat(unittest.TestCase):
         self.executor = SimpleNamespace(device_manager=self.manager, current_task=None, exit_event=Event(),
                                         check_enabled=Mock(), blocked_by_pause=Mock(return_value=False),
                                         config={'client': 'cloud'}, feature_set=self.features, scene=None, debug=False)
-        self.task = AndroidCombatTask(self.executor, None)
+        self.task = self.task_class(self.executor, None)
         self.task.next_frame = Mock()
         self.task.sleep = Mock()
         self.world = screenshot('combat_touch.png')
 
+
+class TestAndroidCombat(AndroidCombatCase):
     def test_nested_release_on_stop(self):
         touch = MuMuTouch(self.executor)
         with self.assertRaisesRegex(RuntimeError, 'interrupted'):
@@ -130,3 +137,150 @@ class TestAndroidCombat(unittest.TestCase):
         self.assertIsNone(return_slot(before, before))
         self.assertIsNone(return_slot(before, [after[0], after[0]]))
         self.assertIsNone(return_slot(before, [before[1], before[1]]))
+
+
+class TestAndroidAutoCombat(AndroidCombatCase):
+    task_class = AndroidAutoCombatTask
+
+    def setUp(self):
+        super().setUp()
+        self.task.config = {}
+        self.lucilla = screenshot('combat_switched.png')
+        # Simulate the outgoing character replacing the lower reserve.
+        self.suisui = self.world.copy()
+        self.suisui[248:310, 1140:1210] = self.lucilla[156:218, 1140:1210]
+        self.feedback = self.world.copy()
+        self.feedback[400:690, 765:1250] = screenshot('combat_buttons.png')
+        self.capture.get_frame.return_value = self.feedback
+        clock = patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=count(step=0.1))
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
+
+    @staticmethod
+    def with_enemy(frame, name='cloud_game_combat'):
+        source = cv2.imread(str(ROOT / 'tests/images' / (name + '.png')))
+        height = round(1280 * source.shape[0] / source.shape[1])
+        scene = cv2.resize(source, (1280, height), interpolation=cv2.INTER_AREA)
+        # Replay the existing combat footage region with the Android HUD.
+        result = frame.copy()
+        bottom = min(475, height)
+        result[32:bottom, 390:895] = scene[32:bottom, 390:895]
+        return result
+
+    def test_enemy_regions_and_idle_screens(self):
+        for name in ('cloud_game_combat', 'in_combat', 'fleurdelys_health_bar'):
+            self.assertTrue(enemy_visible(self.with_enemy(self.world, name)), name)
+        for frame in (self.world, self.lucilla, self.feedback, self.with_enemy(self.world, 'in_combat3')):
+            self.assertFalse(enemy_visible(frame))
+
+    def test_portraits_follow_slots_and_reject_duplicates(self):
+        self.assertEqual(self.task.team(self.world), ('hiyuki', {'lucilla': 0, 'suisui': 1}))
+        self.assertEqual(self.task.team(self.suisui), ('suisui', {'lucilla': 0, 'hiyuki': 1}))
+        self.assertEqual(self.task.team(self.lucilla), ('lucilla', {'hiyuki': 0, 'suisui': 1}))
+        duplicate = self.world.copy()
+        duplicate[248:310, 1140:1210] = duplicate[156:218, 1140:1210]
+        self.assertIsNone(self.task.team(duplicate))
+        self.assertFalse(self.task.ready(duplicate))
+
+    def test_no_input_for_idle_or_single_enemy_frame(self):
+        self.task.next_frame.side_effect = [self.world, self.with_enemy(self.world)] + [self.world] * 100
+        self.assertEqual(self.task.run()['Confirmed switches'], 0)
+        self.down.assert_not_called()
+
+    def test_blocked_or_wrong_team_clears_state(self):
+        self.task.config = {'Practice one rotation': True}
+        missing = self.world.copy()
+        missing[245:315, 1140:1210] = 0
+        for frame in (self.world // 2, screenshot('world_pad.png'), missing):
+            self.task.next_frame.return_value = frame
+            self.task.report = {'stale': True}
+            with self.assertRaises(RuntimeError):
+                self.task.run()
+            self.assertIsNone(self.task.report)
+        self.down.assert_not_called()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_unconfirmed_switch_prevents_attacks(self, hold):
+        self.task.config = {'Practice one rotation': True}
+        self.task.next_frame.return_value = self.world
+        with self.assertRaisesRegex(RuntimeError, 'switch unconfirmed'):
+            self.task.run()
+        self.down.assert_called_once_with(42, 0, 1, 1173, 278)
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_practice_restores_team_and_skips_cooldowns(self, hold):
+        self.task.config = {'Practice one rotation': True}
+        frames = iter([self.world, self.suisui, self.lucilla, self.feedback])
+        self.task.next_frame.return_value = next(frames)
+
+        def tap(handle, display, finger, x, y):
+            if x == 1173:
+                self.task.next_frame.return_value = next(frames)
+            return 0
+
+        self.down.side_effect = tap
+        result = self.task.run()
+        self.assertEqual(result['Completed rotations'], 1)
+        self.assertEqual(result['Confirmed switches'], 3)
+        self.assertEqual(result['Confirmed combat inputs'], 14)
+        self.assertEqual(self.up.call_count, self.down.call_count)
+        self.assertIn(call(1.25), hold.call_args_list)
+        self.assertTrue(skill_cooldown(self.feedback, ECHO))
+        self.assertTrue(skill_cooldown(self.feedback, SKILL))
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_auto_reacquires_then_stops_on_target_loss(self, hold):
+        start = self.with_enemy(self.world)
+        engaged = self.with_enemy(self.suisui)
+        self.task.next_frame.side_effect = [
+            start, start, start, self.suisui, self.suisui, engaged, engaged, *([self.suisui] * 20),
+        ]
+        result = self.task.run()
+        self.assertEqual(result['Completed rotations'], 0)
+        self.assertEqual(self.down.call_args_list, [call(42, 0, 1, 1173, 278), call(42, 0, 1, *SKILL)])
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_auto_rotates_again_and_obeys_deadline(self, hold):
+        frames = [self.with_enemy(frame) for frame in (self.world, self.suisui, self.lucilla)]
+        switches = []
+        self.task.next_frame.side_effect = lambda: frames[len(switches) % 3]
+
+        def tap(handle, display, finger, x, y):
+            if x == 1173:
+                switches.append(y)
+                if len(switches) == 6:
+                    self.clock.side_effect = count(start=91)
+            return 0
+
+        self.down.side_effect = tap
+        result = self.task.run()
+        self.assertEqual(switches, [278, 186, 186] * 2)
+        self.assertEqual(result['Completed rotations'], 1)
+        self.assertEqual(result['Confirmed combat inputs'], 24)
+        self.assertEqual(self.up.call_count, self.down.call_count)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_missed_feedback_stops_without_repress(self, hold):
+        self.capture.get_frame.return_value = self.world
+        self.task.next_frame.return_value = self.world
+        with self.assertRaisesRegex(RuntimeError, 'touch unconfirmed'):
+            self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki')
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    def test_occluded_team_requires_fresh_foreground_check(self):
+        blocked = self.world.copy()
+        blocked[248:310, 1140:1210] = 0
+        self.task.next_frame.side_effect = [blocked, self.world]
+        self.assertIs(self.task.combat_frame(), self.world)
+        self.assertEqual(self.manager.verify_target.call_count, 2)
+        self.down.assert_not_called()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_attack_feedback_after_release_never_replays(self, hold):
+        self.capture.get_frame.return_value = self.world
+        self.task.next_frame.side_effect = [self.world, self.feedback]
+        self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki')
+        self.down.assert_called_once_with(42, 0, 1, *ATTACK)
+        self.up.assert_called_once()
