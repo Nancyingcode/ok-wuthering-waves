@@ -1,5 +1,6 @@
-import time
 import unittest
+from unittest.mock import Mock, call, patch
+
 from config import config
 from ok.test.TaskTestCase import TaskTestCase
 from src.char.BaseChar import BaseChar
@@ -153,21 +154,72 @@ class TestCombatCheck(TaskTestCase):
         self.assertFalse(result)
         self.assertEqual(calls, [(True, 3, False)])
 
+
+class TestRetargetFrameOrder(unittest.TestCase):
+    def setUp(self):
+        self.clock = self.enterContext(patch('src.combat.CombatCheck.time')).monotonic
+        self.clock.return_value = 0.0
+        self.events = Mock()
+        self.task = AutoCombatTask.__new__(AutoCombatTask)
+        self.task._executor = self.events
+        self.task.is_browser = lambda: False
+        self.task.has_target = self.events.has_target
+        self.task.has_target.side_effect = [False, True]
+        self.task.middle_click = self.events.middle_click
+        self.task.middle_click.return_value = True
+        self.events.sleep.side_effect = self.advance
+        self.task.should_check_monthly_card = Mock(return_value=True)
+
+    def advance(self, seconds):
+        self.clock.return_value += seconds
+
+    def test_pc_checks_a_fresh_frame_without_reentering_monthly_card_detection(self):
+        self.assertTrue(self.task.target_enemy(time_out=1))
+        self.assertEqual(self.events.mock_calls, [
+            call.has_target(), call.middle_click(interval=0.45), call.sleep(0.2),
+            call.next_frame(time_out=0.8), call.has_target(),
+        ])
+        self.task.should_check_monthly_card.assert_not_called()
+
+    def test_throttled_click_refreshes_without_sleep(self):
+        self.task.middle_click.return_value = False
+        self.assertTrue(self.task.target_enemy(time_out=1))
+        self.events.sleep.assert_not_called()
+        self.events.next_frame.assert_called_once_with(time_out=1)
+
+    def test_short_budget_expires_without_another_click_or_stale_frame_check(self):
+        self.assertFalse(self.task.target_enemy(time_out=0.1))
+        self.events.sleep.assert_called_once_with(0.1)
+        self.events.next_frame.assert_not_called()
+        self.task.has_target.assert_called_once_with()
+        self.task.middle_click.assert_called_once()
+
+    def test_capture_timeout_does_not_reuse_previous_frame(self):
+        self.events.next_frame.return_value = None
+        self.assertFalse(self.task.target_enemy(time_out=0.5))
+        self.events.next_frame.assert_called_once_with(time_out=0.3)
+        self.task.has_target.assert_called_once_with()
+
+    def test_browser_keeps_original_click_and_check_order(self):
+        self.task.is_browser = lambda: True
+        self.assertTrue(self.task.target_enemy(time_out=1))
+        self.assertEqual(self.events.mock_calls, [
+            call.has_target(), call.middle_click(interval=0.2), call.has_target(),
+        ])
+
+    def test_monthly_card_does_not_reenter_combat_check(self):
+        self.task.in_sleep_check = True
+        self.task.in_combat = Mock()
+        self.assertEqual(self.task.check_for_monthly_card(), 0)
+        self.task.in_combat.assert_not_called()
+
     def test_target_enemy_breaks_early_when_health_bar_disappears(self):
-        task = AutoCombatTask.__new__(AutoCombatTask)
-        task.has_target = lambda: False
-        task.middle_click = lambda **kwargs: None
-        task.next_frame = lambda: None
-        task.combat_end_condition = None
-        task.target_enemy_time_out = 30
-        task.check_health_bar = lambda: False
-
-        start = time.time()
-        result = task.target_enemy(wait=True, time_out=30, check_health=True)
-        elapsed = time.time() - start
-
-        self.assertFalse(result)
-        self.assertLess(elapsed, 3.0)
+        self.task.has_target.side_effect = None
+        self.task.has_target.return_value = False
+        self.task.check_health_bar = lambda: False
+        self.assertFalse(self.task.target_enemy(time_out=30, check_health=True))
+        self.assertGreater(self.clock.return_value, 1.2)
+        self.assertLess(self.clock.return_value, 3.0)
 
 
 if __name__ == '__main__':

@@ -15,7 +15,7 @@ from src.char.BaseChar import SwitchPriority, dot_color  # noqa
 from src.char.CamellyaSanhuaShoreKeeper import check_switch_timeout, planned_switch_target, reset_rotation
 from src.char.CharFactory import apply_team_char_classes, get_char_by_pos
 from src.combat.CombatCheck import CombatCheck
-from src.task.BaseWWTask import isolate_white_text_to_black, binarize_for_matching
+from src.task.BaseWWTask import isolate_white_text_to_black, isolate_dim_text_to_black, binarize_for_matching
 
 logger = Logger.get_logger(__name__)
 cd_regex = re.compile(r'\d{1,2}\.\d')
@@ -52,6 +52,11 @@ class BaseCombatTask(CombatCheck):
     owns_switch_healer_config = False
     """基础战斗任务类，封装了游戏"鸣潮"中角色自动化操作的通用逻辑。"""
     CD_OCR_REFERENCE_ASPECT_RATIO = 16 / 9
+    CD_OCR_SLOTS = (
+        ('resonance', 0.82, 0.86),
+        ('echo', 0.86, 0.91),
+        ('liberation', 0.91, 0.97),
+    )
     hot_key_verified = False  # 热键是否已验证
     con_full_size = None  # 不同角色协奏值充满时的大小记录
     freeze_durations = []  # 记录冻结/卡肉的持续时间
@@ -177,18 +182,65 @@ class BaseCombatTask(CombatCheck):
         cds['liberation'] = 0
         cds['echo'] = 0
         cd_x = self._cd_ocr_relative_x
-        texts = self.ocr(cd_x(0.82), 0.86, cd_x(0.97), 0.93,
-                         frame_processor=isolate_white_text_to_black, match=cd_regex)
+        texts = self._cd_ocr_text(cd_x(0.82), 0.86, cd_x(0.97), 0.93)
+        resonance_boundary = self.width_of_screen(cd_x(0.86))
+        liberation_boundary = self.width_of_screen(cd_x(0.91))
+        crossed_slots = set()
         for text in texts:
+            left = text.x
+            right = left + max(0, getattr(text, 'width', 0))
+            if left < resonance_boundary < right or left < liberation_boundary < right:
+                for slot_name, slot_x1, slot_x2 in self.CD_OCR_SLOTS:
+                    if left < self.width_of_screen(cd_x(slot_x2)) and right > self.width_of_screen(cd_x(slot_x1)):
+                        crossed_slots.add(slot_name)
+                continue
             cd = convert_cd(text)
-            if text.x < self.width_of_screen(cd_x(0.86)):
+            if left < resonance_boundary:
                 cds['resonance'] = cd
-            elif text.x > self.width_of_screen(cd_x(0.91)):
+            elif left > liberation_boundary:
                 cds['liberation'] = cd
             else:
                 cds['echo'] = cd
+        slot_processor = (
+            isolate_dim_text_to_black
+            if getattr(self, '_cd_dim_text', False)
+            else isolate_white_text_to_black
+        )
+        for slot_name, slot_x1, slot_x2 in self.CD_OCR_SLOTS:
+            if slot_name not in crossed_slots:
+                continue
+            slot_texts = self.ocr(cd_x(slot_x1), 0.86, cd_x(slot_x2), 0.93,
+                                  frame_processor=slot_processor, match=cd_regex)
+            if slot_texts:
+                cds[slot_name] = convert_cd(slot_texts[0])
         self.scene.cd_refreshed = True
         self.log_debug(f'cd refreshed: {cds} {time.time() - cds["time"]}')
+
+    def _cd_ocr_text(self, x1, y1, x2, y2):
+        """读取 CD 数字: 先按近白阈值, 一个数字都没有时再按暗态阈值补读。
+
+        技能图标冷却时会被整体压暗, CD 数字从纯白降到约 137 灰度(半透明白);
+        近白阈值(240)会把它们和背景一起抹掉, 于是 CD 读成 0、技能被误判为可用
+        而空按。命中暗态后记住状态, 稳态下每帧仍然只做一次 OCR。
+        """
+        dim = getattr(self, '_cd_dim_text', False)
+        if dim:
+            texts = self.ocr(x1, y1, x2, y2,
+                             frame_processor=isolate_dim_text_to_black, match=cd_regex)
+            if texts:
+                return texts
+            self._cd_dim_text = False
+            return self.ocr(x1, y1, x2, y2,
+                            frame_processor=isolate_white_text_to_black, match=cd_regex)
+        texts = self.ocr(x1, y1, x2, y2,
+                         frame_processor=isolate_white_text_to_black, match=cd_regex)
+        if texts:
+            return texts
+        dim_texts = self.ocr(x1, y1, x2, y2,
+                             frame_processor=isolate_dim_text_to_black, match=cd_regex)
+        if dim_texts:
+            self._cd_dim_text = True
+        return dim_texts
 
     def _cd_ocr_relative_x(self, x):
         """Translate a 16:9 HUD x-coordinate to the current screen width.
@@ -299,23 +351,32 @@ class BaseCombatTask(CombatCheck):
         self._travel_to_nearest_waypoint()
 
     def _travel_to_nearest_waypoint(self):
-        """在已打开的地图界面上, 找最近传送点并传送, 等回到大世界。"""
+        """在已打开的地图界面上, 按距离从近到远尝试传送点, 等回到大世界。"""
         self.sleep(2)
-        teleport = self.find_best_match_in_box(self.box_of_screen(0.1, 0.1, 0.9, 0.9),
-                                               ['map_way_point', 'map_way_point_big'], 0.6)
-        if not teleport:
+        area = self.box_of_screen(0.1, 0.1, 0.9, 0.9)
+        teleports = []
+        for name in ('map_way_point', 'map_way_point_big'):
+            for box in self.find_feature(name, box=area, threshold=0.6):
+                if all(abs(box.x - other.x) > 30 or abs(box.y - other.y) > 30
+                       for other in teleports):
+                    teleports.append(box)
+        if not teleports:
             raise RuntimeError(self.tr('Can not find a teleport to heal'))
-        self.click(teleport, after_sleep=1)
-        travel = self.wait_feature('gray_teleport', raise_if_not_found=True, time_out=3)
-        if not travel:
-            pop_up = self.find_feature('map_way_point', box='map_way_point_pop_up_box')
-            if pop_up:
-                self.click(pop_up, after_sleep=1)
-                travel = self.wait_feature('gray_teleport', raise_if_not_found=True, time_out=3)
+        center_x, center_y = self.width / 2, self.height / 2
+        teleports.sort(key=lambda box: (box.x + box.width / 2 - center_x) ** 2
+                       + (box.y + box.height / 2 - center_y) ** 2)
+        travel = None
+        for teleport in teleports:
+            self.click(teleport, after_sleep=1)
+            travel = self.wait_feature('gray_teleport', raise_if_not_found=False, time_out=3)
+            if travel:
+                break
+            # 传送点与其它图标重叠时, 游戏会先弹出图标选择列表, 点地图空白关闭后换下一个传送点
+            self.click(0.06, 0.5, after_sleep=1)
         if not travel:
             raise RuntimeError(self.tr('Can not find the travel button'))
         self.click_box(travel, relative_x=1.5)
-        self.wait_in_team_and_world(time_out=20)
+        self.wait_in_team_and_world(time_out=120)
         self.sleep(2)
 
     def raise_not_in_combat(self, message):
@@ -990,6 +1051,10 @@ class BaseCombatTask(CombatCheck):
             self.raise_not_in_combat('combat check not in combat')
 
     def set_key(self, key, box):
+        current_key = self.key_config.get(key)
+        # If the user explicitly configured mouse4, mouse5 or xbutton, never override it
+        if current_key and current_key.lower() in ['mouse4', 'mouse5', 'xbutton1', 'xbutton2']:
+            return
         best = self.find_best_match_in_box(box, ['t', 'e', 'r', 'q'], threshold=0.7)
         logger.debug(f'set_key best match {key}: {best}')
         if best and best.name != self.key_config[key]:

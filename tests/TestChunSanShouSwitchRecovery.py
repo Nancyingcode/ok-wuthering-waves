@@ -70,6 +70,8 @@ class TestChunSanShouSwitchRecovery(unittest.TestCase):
         self.task.raise_not_in_combat = Mock(side_effect=CombatEnded)
         self.task.mouse_up = Mock()
         self.task.next_frame = Mock()
+        self.task.is_browser = lambda: False
+        self.task.executor = SimpleNamespace(sleep=self.sleep, next_frame=self.task.next_frame)
         self.task.in_team = Mock(return_value=(True, self.cam.index, 3))
         self.task.send_key = Mock(side_effect=self.send_key)
         self.task.click = Mock()
@@ -92,6 +94,7 @@ class TestChunSanShouSwitchRecovery(unittest.TestCase):
     def middle_click(self, **kwargs):
         self.task.click()
         self.sleep(0.05)
+        return True
 
     def send_key(self, key, **kwargs):
         if self.allow_switch and str(key) == str(self.shore.index + 1):
