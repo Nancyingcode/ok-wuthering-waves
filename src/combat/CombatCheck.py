@@ -302,29 +302,40 @@ class CombatCheck(BaseWWTask):
     def target_enemy(self, wait=True, time_out=None, check_health=False):
         if not wait:
             self.middle_click()
-        else:
+            return
+        timeout = self.target_enemy_time_out if time_out is None else time_out
+        deadline = time.monotonic() + timeout
+        if self.has_target():
+            return True
+
+        logger.info(f'target lost try retarget {timeout}')
+        health_lost_start = None
+        is_browser = self.is_browser()
+        click_interval = 0.2 if is_browser else 0.45
+        while time.monotonic() < deadline:
+            clicked = self.middle_click(interval=click_interval)
+            if not is_browser:
+                # PC 中键会切换锁定状态，用点击前的帧补判会把刚锁上的目标再次解锁。
+                # 等待和取帧共享队伍给定的重锁预算，直接用执行器避免月卡检查重入战斗。
+                remaining = deadline - time.monotonic()
+                if clicked and remaining > 0:
+                    self.executor.sleep(min(0.2, remaining))
+                    remaining = deadline - time.monotonic()
+                if remaining <= 0 or self.executor.next_frame(time_out=remaining) is None:
+                    return False
             if self.has_target():
                 return True
-            else:
-                timeout = self.target_enemy_time_out if time_out is None else time_out
-                logger.info(f'target lost try retarget {timeout}')
-                start = time.time()
-                health_lost_start = None
-                while time.time() - start < timeout:
-                    self.middle_click(interval=0.2)
-                    if self.has_target():
-                        return True
-                    self.next_frame()
-                    if check_health:
-                        if not self.check_health_bar():
-                            if health_lost_start is None:
-                                health_lost_start = time.time()
-                            elif time.time() - health_lost_start > 1.2:
-                                logger.info('health bar disappeared during retarget')
-                                return False
-                        else:
-                            health_lost_start = None
-                return False
+            if is_browser:
+                self.next_frame()
+            if check_health:
+                if self.check_health_bar():
+                    health_lost_start = None
+                elif health_lost_start is None:
+                    health_lost_start = time.monotonic()
+                elif time.monotonic() - health_lost_start > 1.2:
+                    logger.info('health bar disappeared during retarget')
+                    return False
+        return False
 
     def has_health_bar(self):
         if self._in_combat:
