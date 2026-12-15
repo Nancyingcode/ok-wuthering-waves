@@ -2421,3 +2421,48 @@ msgstr "碎蚀云渊（手甲）"
 
 msgid "玄幽东岳无音区"
 msgstr "玄幽東岳の無音区"
+
+msgid "Daily routine"
+msgstr "デイリー一括実行"
+
+msgid "Collect daily, mail and Podcast rewards. Optional combat requires IPC."
+msgstr "デイリー、メール、先駆ラジオの報酬を受け取ります。戦闘には IPC が必要です。"
+
+msgid "Farm one daily Echo at Wanji"
+msgstr "必要時に万機台で音骸を獲得"
+
+msgid "Try once only if activity is below 100 and the Echo task shows 0/1."
+msgstr "活躍度が100未満で音骸任務が0/1の時のみ1回挑戦します。"
+
+msgid "Close cloud game on completion"
+msgstr "すべて完了したらクラウド版を閉じる"
+
+msgid "Current step"
+msgstr "現在の手順"
+
+msgid "Daily Waveplate progress"
+msgstr "デイリーの結晶波長板消費進捗"
+
+msgid "Daily Echo progress"
+msgstr "デイリーの音骸獲得進捗"
+
+msgid "Daily activity incomplete"
+msgstr "デイリー活躍度未達成"
+
+msgid "Schedule daily routine once"
+msgstr "デイリー一括実行を1回予約"
+
+msgid "Select a future time."
+msgstr "未来の日時を選択してください。"
+
+msgid "Daily routine skipped. Busy or scheduled time missed."
+msgstr "実行中または予約時刻を過ぎたため、デイリーをスキップしました。"
+
+msgid "Daily rewards unconfirmed"
+msgstr "デイリー報酬を確認できません"
+
+msgid "Invalid daily routine settings"
+msgstr "デイリーの設定が無効です"
+
+msgid "Invalid material selection"
+msgstr "素材の選択が無効です"

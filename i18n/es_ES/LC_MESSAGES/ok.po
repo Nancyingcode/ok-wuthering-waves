@@ -2406,3 +2406,48 @@ msgstr "碎蚀云渊 (brazales)"
 
 msgid "玄幽东岳无音区"
 msgstr "Zona Tácita de 玄幽东岳"
+
+msgid "Daily routine"
+msgstr "Rutina diaria"
+
+msgid "Collect daily, mail and Podcast rewards. Optional combat requires IPC."
+msgstr "Recoge las recompensas diarias, del correo y del Pódcast. El combate opcional requiere IPC."
+
+msgid "Farm one daily Echo at Wanji"
+msgstr "Obtener un Eco en Wanji si hace falta"
+
+msgid "Try once only if activity is below 100 and the Echo task shows 0/1."
+msgstr "Solo se intenta una vez si la actividad es inferior a 100 y la misión de Eco indica 0/1."
+
+msgid "Close cloud game on completion"
+msgstr "Cerrar el juego en la nube al completar todo"
+
+msgid "Current step"
+msgstr "Paso actual"
+
+msgid "Daily Waveplate progress"
+msgstr "Progreso diario de placas"
+
+msgid "Daily Echo progress"
+msgstr "Progreso diario de Eco"
+
+msgid "Daily activity incomplete"
+msgstr "Actividad diaria incompleta"
+
+msgid "Schedule daily routine once"
+msgstr "Programar la rutina diaria una vez"
+
+msgid "Select a future time."
+msgstr "Selecciona una hora futura."
+
+msgid "Daily routine skipped. Busy or scheduled time missed."
+msgstr "Se omitió la rutina diaria porque había otra tarea o ya pasó la hora."
+
+msgid "Daily rewards unconfirmed"
+msgstr "No se pudieron verificar las recompensas diarias"
+
+msgid "Invalid daily routine settings"
+msgstr "Configuración de rutina diaria no válida"
+
+msgid "Invalid material selection"
+msgstr "Selección de material no válida"
