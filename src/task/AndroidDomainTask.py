@@ -84,7 +84,13 @@ class AndroidDomainTask(AndroidFarmCombatTask):
 
     def read_counters(self, frame, offset):
         current = read_number(self.labels(frame, (857 + offset, 30, 115, 29)), r'([0-9]{1,3})/240')
-        reserve = read_number(self.labels(frame, (670 + offset, 30, 106, 29)), r'([0-9]{1,3})')
+        reserve_area = (670 + offset, 30, 106, 29)
+        boxes = self.labels(frame, reserve_area)
+        # A lone 1 can be too narrow for text detection. Never replace conflicting readings.
+        if not boxes:
+            boxes = self.ocr(frame=frame, box=Box(*reserve_area), threshold=0.85,
+                             frame_processor=lambda image: enlarge_digits(image, scale=6))
+        reserve = read_number(boxes, r'([0-9]{1,3})')
         if current is not None and reserve is not None:
             return current, reserve
 
