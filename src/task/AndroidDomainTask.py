@@ -36,10 +36,12 @@ def claim_cost(current, budget, once, double):
 def beacon_x(frame):
     # On restart the tracker is hidden and the camera still faces the
     # last reward. Look for the vertical white beam below the rotating star.
-    white = frame[182:340, 90:1100].min(axis=2) > 231
-    columns = np.flatnonzero(white.sum(axis=0) >= 70)
-    if len(columns) >= 3 and columns[-1] - columns[0] < 100:
-        return int(np.median(columns)) + 90
+    brightness = frame[125:340, 90:1100].min(axis=2)
+    # The red lighting in Forgery tints even the centre of the beam.
+    for threshold in (231, 205):
+        columns = np.flatnonzero((brightness > threshold).sum(axis=0) >= 70)
+        if len(columns) >= 3 and columns[-1] - columns[0] < 100:
+            return int(np.median(columns)) + 90
 
 
 class AndroidDomainTask(AndroidFarmCombatTask):
@@ -63,7 +65,8 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                 for b in boxes]
 
     def label(self, frame, area, text):
-        matches = [b for b in self.labels(frame, area) if b.name.strip() == text]
+        # OCR alternates between the two middle dots in 影造圆庭·凝率.
+        matches = [b for b in self.labels(frame, area) if b.name.strip().replace('・', '·') == text]
         if len(matches) == 1:
             return matches[0]
 
@@ -145,10 +148,14 @@ class AndroidDomainTask(AndroidFarmCombatTask):
     def target_visible(self, frame, *, in_combat):
         # Scattered enemies and gaps between waves leave no HP bar on
         # screen. On restart even the abandon control can disappear.
-        if self.find_one('domain_clock', frame=frame, threshold=0.72):
-            if self.find_one('domain_abandon', frame=frame, threshold=0.65):
+        # The last Tacet enemy can overlap the clock. A weak icon match
+        # requires an actual countdown, including during a switch retry.
+        clock = self.find_one('domain_clock', frame=frame, threshold=0.58)
+        if clock:
+            if clock.confidence >= 0.72 and self.find_one('domain_abandon', frame=frame, threshold=0.65):
                 return True
-            return any(re.fullmatch(r'\d\d:\d\d:\d\d', b.name) for b in self.labels(frame, (603, 85, 107, 33)))
+            if any(re.fullmatch(r'\d\d:[0-5]\d:\d\d', b.name) for b in self.labels(frame, (603, 85, 107, 33))):
+                return True
         return super().target_visible(frame, in_combat=in_combat)
 
     def drops(self, frame):
@@ -191,13 +198,13 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             self.wait_screen(self.in_world, timeout=60, stable=True)
 
     def approach_start(self, touch):
-        for _ in range(14):
+        for _ in range(20):
             frame = self.combat_frame()
             button = self.start_button(frame)
             if button:
                 self.click_box(button, after_sleep=1)
                 return
-            if not self.inside_domain(frame) or self.target_visible(frame, in_combat=True):
+            if not self.inside_domain(frame) or self.target_visible(frame, in_combat=False):
                 raise RuntimeError('Expected an idle domain')
             if self.label(frame, (60, 188, 180, 47), '开启挑战'):
                 self.move(touch, 0, -70, 0.27)
@@ -205,6 +212,10 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             x = beacon_x(frame)
             if x is None:
                 self.turn(touch, -115)
+            elif abs(x - 640) > 175:
+                # A diagonal run can pass the beam before the prompt
+                # appears. Centre it first when restarting off-axis.
+                self.turn(touch, 75 if x > 640 else -75)
             else:
                 self.move(touch, (x - 640) / 9, -70, 0.36)
         raise RuntimeError('Start prompt not found')
@@ -235,7 +246,9 @@ class AndroidDomainTask(AndroidFarmCombatTask):
         area = Box(170, 80, 940, 520)
         for attempt in range(15):
             frame = self.combat_frame()
-            if self.find_one('domain_clock', frame=frame, threshold=0.65) or enemy_visible(frame, in_combat=True):
+            # After disengagement, red scenery in the Forgery arena can
+            # resemble the few pixels of HP accepted during combat.
+            if self.find_one('domain_clock', frame=frame, threshold=0.65) or enemy_visible(frame):
                 raise RuntimeError('Challenge still active')
             marker = self.find_one('boss_drop', frame=frame, box=area, threshold=0.65)
             if not attempt and not marker and not self.label(frame, (60, 188, 180, 47), '领取奖励'):
@@ -253,7 +266,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             if marker.y > 475:
                 self.turn(touch, -350)
             elif abs(dx) > 300:
-                self.turn(touch, -125 if dx > 0 else 125)
+                self.turn(touch, 125 if dx > 0 else -125)
             else:
                 self.move(touch, dx / 9, -70, 0.55)
         raise RuntimeError('Reward prompt not found')
@@ -266,7 +279,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
         if not self.label(frame, (818, 430, 110, 42), '双倍领取'):
             return
         single = read_number(self.labels(frame, (350, 431, 49, 43)), r'([0-9]{2})')
-        double = read_number(self.labels(frame, (758, 431, 51, 43)), r'([0-9]{2,3})')
+        double = read_number(self.labels(frame, (756, 432, 50, 40)), r'([0-9]{2,3})')
         if single == self.once and double == 2 * self.once:
             return self.read_counters(frame, 64)
 

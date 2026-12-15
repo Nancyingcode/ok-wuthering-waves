@@ -195,13 +195,17 @@ def hiyuki_heavy_ready(frame):
 
 
 def hiyuki_second_stage(frame):
-    # The first cast replaces the blue button with a violet finisher
-    # instead of going on cooldown. Only the finisher requires a hold.
+    # The finisher is available before its ring turns violet. The split
+    # white disc distinguishes this blue phase from the first cast.
     x, y = LIBERATION
     angle = np.arange(64) * (2 * np.pi / 64)
     ring = frame[np.rint(y + 35 * np.sin(angle)).astype(int), np.rint(x + 35 * np.cos(angle)).astype(int)]
     blue, green, red = ring.astype(int).T
-    return ((blue - green > 45) & (red - green > 15)).mean() > 0.45
+    if ((blue - green > 45) & (red - green > 15)).mean() > 0.45:
+        return True
+    white = frame[y - 20:y + 21, x - 20:x + 21].min(axis=2) > 210
+    return (white[3:16, 16:27].mean() > 0.75 and white[22:33, 26:36].mean() > 0.8
+            and white[24:32, 8:13].mean() < 0.2 and white[19:23, 18:24].mean() < 0.15)
 
 
 def switch_locked(frame, active):
