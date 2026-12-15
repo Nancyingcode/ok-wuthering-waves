@@ -471,6 +471,9 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             self.sleep(0.4)
         raise RuntimeError('Healing not confirmed')
 
+    def target_visible(self, frame, *, in_combat):
+        return enemy_visible(frame, in_combat=in_combat)
+
     def drops(self, frame):
         # A boss can respawn on top of an uncollected Echo. Approaching
         # that Echo can reveal "Absorb" while the boss is still alive.
@@ -524,7 +527,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 break
             if practice:
                 return frame, slots
-            visible = enemy_visible(frame, in_combat=not entering)
+            visible = self.target_visible(frame, in_combat=not entering)
             if self.boss_fight and visible:
                 near_defeat = boss_visible(frame, in_combat=True) and final_boss_phase(frame)
                 self.last_boss_highlights = echo_highlights(frame) if near_defeat else None
@@ -600,7 +603,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     waiting_for_recovery = True
                     unchanged = 0
                     continue
-                unchanged = unchanged + 1 if enemy_visible(frame, in_combat=True) else 0
+                unchanged = unchanged + 1 if self.target_visible(frame, in_combat=True) else 0
             if practice or unchanged < 3 or monotonic() >= deadline:
                 break
         # A delayed hit can kill the target during a switch. Observe the
@@ -892,3 +895,45 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     return 'Practice complete', 'Original character restored'
             state = self.action_frame(active, deadline, practice, switching=True)
         return 'Timeout', 'Combat time limit'
+
+
+class AndroidFarmCombatTask(AndroidAutoCombatTask):
+    def can_skip_input(self, frame):
+        return self.target_visible(frame, in_combat=True)
+
+    def move(self, touch, dx, dy, duration):
+        self.verify_target()
+        with touch.finger(1, 202, 544) as drag:
+            for step in range(1, 6):
+                touch.hold(0.02)
+                drag(202 + dx * step / 5, 544 + dy * step / 5)
+            touch.hold(duration)
+        self.sleep(0.32)
+
+    def turn(self, touch, delta):
+        self.verify_target()
+        with touch.finger(1, 750, 370) as drag:
+            for step in range(1, 11):
+                touch.hold(0.018)
+                drag(750 + delta * step / 10, 370)
+        self.sleep(0.45)
+
+    def use_button(self, touch, button, active, *, heavy=False, before=None, deadline=None, in_combo=False):
+        try:
+            return super().use_button(touch, button, active, heavy=heavy, before=before, deadline=deadline,
+                                      in_combo=in_combo)
+        except CombatInputUnconfirmed:
+            # Only the regular rotation can end early and switch away.
+            # A transformation loop would immediately repeat the same hold.
+            if before is None or deadline is None or self.skipped_inputs >= 2:
+                raise
+            for _ in range(2):
+                self.sleep(0.15)
+                frame = self.guarded_frame()
+                if not self.ready(frame) or self.team(frame)[0] != active:
+                    raise
+                if monotonic() >= deadline or not self.can_skip_input(frame):
+                    raise
+            self.skipped_inputs += 1
+            self.log_info(f'{active} input unconfirmed at {button}, ending rotation without retry')
+            return False

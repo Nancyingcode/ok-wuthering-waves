@@ -2514,3 +2514,36 @@ msgstr "無法確認撤離條件"
 
 msgid "Repeat Farm Count must be between 1 and 20"
 msgstr "刷取次數須為 1 至 20 的整數"
+
+msgid "Waveplate challenges"
+msgstr "波片副本"
+
+msgid "Fixed team, IPC. A zero budget only checks Waveplates. Never refill."
+msgstr "固定隊伍，使用 IPC。預算為 0 時僅查詢波片，不自動補充。"
+
+msgid "Waveplate budget"
+msgstr "波片預算"
+
+msgid "Double claim"
+msgstr "優先雙倍領取"
+
+msgid "Current Waveplates only (0-480 per run)."
+msgstr "每次啟動最多消耗 0 至 480 點，僅用目前波片。"
+
+msgid "Pending Waveplates"
+msgstr "待核實扣費"
+
+msgid "陨翼云渊"
+msgstr "隕翼雲淵"
+
+msgid "静灭云渊"
+msgstr "靜滅雲淵"
+
+msgid "裂斩云渊"
+msgstr "裂斬雲淵"
+
+msgid "碎蚀云渊"
+msgstr "碎蝕雲淵"
+
+msgid "玄幽东岳无音区"
+msgstr "玄幽東嶽無音區"

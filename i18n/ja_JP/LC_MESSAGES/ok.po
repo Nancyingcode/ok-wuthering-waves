@@ -2388,3 +2388,36 @@ msgstr "撤退条件を確認できません"
 
 msgid "Repeat Farm Count must be between 1 and 20"
 msgstr "周回数は1～20の整数で指定してください"
+
+msgid "Waveplate challenges"
+msgstr "結晶波長板チャレンジ"
+
+msgid "Fixed team, IPC. A zero budget only checks Waveplates. Never refill."
+msgstr "固定チーム、IPC 専用。予算が 0 なら残量確認のみ。自動補充なし。"
+
+msgid "Waveplate budget"
+msgstr "結晶波長板の上限"
+
+msgid "Double claim"
+msgstr "2倍受取を優先"
+
+msgid "Current Waveplates only (0-480 per run)."
+msgstr "1回の実行で現在の残量から0～480まで使用。"
+
+msgid "Pending Waveplates"
+msgstr "消費確認待ち"
+
+msgid "陨翼云渊"
+msgstr "陨翼云渊（迅刀）"
+
+msgid "静灭云渊"
+msgstr "静灭云渊（増幅器）"
+
+msgid "裂斩云渊"
+msgstr "裂斩云渊（長刃）"
+
+msgid "碎蚀云渊"
+msgstr "碎蚀云渊（手甲）"
+
+msgid "玄幽东岳无音区"
+msgstr "玄幽東岳の無音区"

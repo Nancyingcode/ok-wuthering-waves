@@ -2391,3 +2391,36 @@ msgstr "후퇴 조건 미확인"
 
 msgid "Repeat Farm Count must be between 1 and 20"
 msgstr "반복 횟수는 1~20의 정수여야 합니다"
+
+msgid "Waveplate challenges"
+msgstr "웨이브 플레이트 도전"
+
+msgid "Fixed team, IPC. A zero budget only checks Waveplates. Never refill."
+msgstr "고정 파티와 IPC 전용입니다. 한도가 0이면 잔량만 확인하며 자동 충전하지 않습니다."
+
+msgid "Waveplate budget"
+msgstr "웨이브 플레이트 한도"
+
+msgid "Double claim"
+msgstr "2배 수령 우선"
+
+msgid "Current Waveplates only (0-480 per run)."
+msgstr "실행당 현재 잔량에서 0~480만 사용합니다."
+
+msgid "Pending Waveplates"
+msgstr "소모 확인 대기"
+
+msgid "陨翼云渊"
+msgstr "陨翼云渊 (직검)"
+
+msgid "静灭云渊"
+msgstr "静灭云渊 (증폭기)"
+
+msgid "裂斩云渊"
+msgstr "裂斩云渊 (대검)"
+
+msgid "碎蚀云渊"
+msgstr "碎蚀云渊 (권갑)"
+
+msgid "玄幽东岳无音区"
+msgstr "玄幽东岳 무음구역"
