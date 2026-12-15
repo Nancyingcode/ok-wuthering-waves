@@ -202,6 +202,39 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.assertEqual(self.task.run()['Confirmed switches'], 0)
         self.down.assert_not_called()
 
+    def test_nearly_empty_boss_bar_requires_fill_and_both_edges(self):
+        for name in ('boss_sliver', 'boss_sliver_staggered'):
+            with self.subTest(name=name):
+                frame = self.replay(name, 442, 35)
+                self.assertTrue(boss_visible(frame))
+                self.assertTrue(enemy_visible(frame))
+                empty = frame.copy()
+                empty[38:44, 452:479] = 0
+                self.assertFalse(boss_visible(empty))
+                for y in (37, 44):
+                    missing_edge = frame.copy()
+                    missing_edge[y, 480:830] = 0
+                    self.assertFalse(boss_visible(missing_edge))
+
+    def test_boss_sliver_keeps_combat_until_the_bar_disappears(self):
+        low = self.replay('boss_sliver', 442, 35)
+        self.task.next_frame.side_effect = [self.world, low, low] + [self.world] * 50
+        state = self.task.action_frame('hiyuki', 90, False)
+        self.assertIsNotNone(state)
+        self.assertEqual(self.task.next_frame.call_count, 3)
+        self.assertIsNone(self.task.action_frame('hiyuki', 90, False))
+
+    def test_depleted_gauge_only_sustains_combat_with_boss_status(self):
+        depleted = self.replay('boss_depleted', 385, 21)
+        self.task.next_frame.return_value = depleted
+        self.assertIsNone(self.task.action_frame('hiyuki', 90, False, entering=True))
+        self.assertIsNotNone(self.task.action_frame('hiyuki', 90, False))
+        for region in ((slice(21, 62), slice(385, 430)), (slice(35, 49), slice(442, 846))):
+            incomplete = depleted.copy()
+            incomplete[region] = 0
+            self.task.next_frame.return_value = incomplete
+            self.assertIsNone(self.task.action_frame('hiyuki', 90, False))
+
     def test_shifted_intro_portraits_and_defeated_reserve(self):
         self.assertEqual(self.task.team(self.replay('intro', 1110, 145)),
                          ('lucilla', {'suisui': 0, 'hiyuki': 1}))
