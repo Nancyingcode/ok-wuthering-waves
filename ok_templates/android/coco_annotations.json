@@ -101,6 +101,54 @@
       "file_name": "combat_switched.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 18,
+      "file_name": "pad_settings.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 19,
+      "file_name": "unconscious.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 20,
+      "file_name": "cloud_error.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 21,
+      "file_name": "disconnect.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 22,
+      "file_name": "nexus.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 23,
+      "file_name": "combat_map.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 24,
+      "file_name": "combat_result.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 25,
+      "file_name": "pad_hints.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -675,6 +723,201 @@
       ],
       "area": 1804.0,
       "iscrowd": 0
+    },
+    {
+      "id": 120,
+      "image_id": 25,
+      "category_id": 59,
+      "bbox": [
+        1018.0,
+        592.0,
+        25.0,
+        19.0
+      ],
+      "area": 475.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 121,
+      "image_id": 25,
+      "category_id": 60,
+      "bbox": [
+        1209.0,
+        639.0,
+        30.0,
+        23.0
+      ],
+      "area": 690.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 122,
+      "image_id": 18,
+      "category_id": 46,
+      "bbox": [
+        1027.0,
+        27.0,
+        145.0,
+        31.0
+      ],
+      "area": 4495.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 124,
+      "image_id": 14,
+      "category_id": 47,
+      "bbox": [
+        1163.0,
+        671.0,
+        38.0,
+        27.0
+      ],
+      "area": 1026.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 125,
+      "image_id": 19,
+      "category_id": 48,
+      "bbox": [
+        568.0,
+        179.0,
+        145.0,
+        42.0
+      ],
+      "area": 6090.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 126,
+      "image_id": 19,
+      "category_id": 49,
+      "bbox": [
+        602.0,
+        601.0,
+        75.0,
+        33.0
+      ],
+      "area": 2475.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 127,
+      "image_id": 20,
+      "category_id": 50,
+      "bbox": [
+        296.0,
+        226.0,
+        146.0,
+        35.0
+      ],
+      "area": 5110.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 128,
+      "image_id": 21,
+      "category_id": 51,
+      "bbox": [
+        294.0,
+        216.0,
+        127.0,
+        38.0
+      ],
+      "area": 4826.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 129,
+      "image_id": 22,
+      "category_id": 52,
+      "bbox": [
+        934.0,
+        22.0,
+        108.0,
+        36.0
+      ],
+      "area": 3888.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 130,
+      "image_id": 22,
+      "category_id": 53,
+      "bbox": [
+        1018.0,
+        656.0,
+        93.0,
+        28.0
+      ],
+      "area": 2604.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 131,
+      "image_id": 23,
+      "category_id": 54,
+      "bbox": [
+        998.0,
+        656.0,
+        82.0,
+        30.0
+      ],
+      "area": 2460.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 132,
+      "image_id": 23,
+      "category_id": 55,
+      "bbox": [
+        1038.0,
+        410.0,
+        36.0,
+        35.0
+      ],
+      "area": 1260.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 133,
+      "image_id": 23,
+      "category_id": 56,
+      "bbox": [
+        1121.0,
+        24.0,
+        37.0,
+        37.0
+      ],
+      "area": 1369.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 134,
+      "image_id": 24,
+      "category_id": 57,
+      "bbox": [
+        829.0,
+        290.0,
+        89.0,
+        37.0
+      ],
+      "area": 3293.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 135,
+      "image_id": 24,
+      "category_id": 58,
+      "bbox": [
+        533.0,
+        402.0,
+        25.0,
+        25.0
+      ],
+      "area": 625.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -896,6 +1139,81 @@
     {
       "id": 45,
       "name": "team_hiyuki",
+      "supercategory": ""
+    },
+    {
+      "id": 46,
+      "name": "exit_controller",
+      "supercategory": ""
+    },
+    {
+      "id": 47,
+      "name": "pad_settings_gear",
+      "supercategory": ""
+    },
+    {
+      "id": 48,
+      "name": "unconscious",
+      "supercategory": ""
+    },
+    {
+      "id": 49,
+      "name": "free_revive",
+      "supercategory": ""
+    },
+    {
+      "id": 50,
+      "name": "cloud_error",
+      "supercategory": ""
+    },
+    {
+      "id": 51,
+      "name": "disconnect",
+      "supercategory": ""
+    },
+    {
+      "id": 52,
+      "name": "nexus_title",
+      "supercategory": ""
+    },
+    {
+      "id": 53,
+      "name": "fast_travel",
+      "supercategory": ""
+    },
+    {
+      "id": 54,
+      "name": "map_layers",
+      "supercategory": ""
+    },
+    {
+      "id": 55,
+      "name": "map_nexus",
+      "supercategory": ""
+    },
+    {
+      "id": 56,
+      "name": "map_compass",
+      "supercategory": ""
+    },
+    {
+      "id": 57,
+      "name": "absorb",
+      "supercategory": ""
+    },
+    {
+      "id": 58,
+      "name": "boss_drop",
+      "supercategory": ""
+    },
+    {
+      "id": 59,
+      "name": "pad_lb",
+      "supercategory": ""
+    },
+    {
+      "id": 60,
+      "name": "pad_rt",
       "supercategory": ""
     }
   ]

@@ -2253,3 +2253,90 @@ msgstr "選択した MuMu インスタンスを起動し、MuMuManager.exe の�
 
 msgid "Confirmed liberations"
 msgstr "確認済みの共鳴解放回数"
+
+msgid "Recover at beacon"
+msgstr "信号塔で回復"
+
+msgid "On low HP or defeat, travel once to a visible Resonance Nexus and stop."
+msgstr "HP低下時または戦闘不能時に、マップ上の中枢信号塔への移動を一度試みて停止します。"
+
+msgid "Combat result"
+msgstr "戦闘結果"
+
+msgid "End reason"
+msgstr "終了理由"
+
+msgid "Combat time (s)"
+msgstr "戦闘時間（秒）"
+
+msgid "Beacon recovery"
+msgstr "信号塔での回復結果"
+
+msgid "No encounter"
+msgstr "敵なし"
+
+msgid "Disengaged"
+msgstr "戦闘離脱"
+
+msgid "Timeout"
+msgstr "時間切れ"
+
+msgid "Disconnected"
+msgstr "切断"
+
+msgid "Death"
+msgstr "戦闘不能"
+
+msgid "Low HP"
+msgstr "HP低下による停止"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "Victory"
+msgstr "勝利"
+
+msgid "Practice complete"
+msgstr "練習完了"
+
+msgid "Confirmed"
+msgstr "確認済み"
+
+msgid "Unconfirmed"
+msgstr "未確認"
+
+msgid "Red health bar"
+msgstr "HPバーが赤色"
+
+msgid "Empty reserve HP on touch layout"
+msgstr "控えのHPがゼロ"
+
+msgid "Unconscious"
+msgstr "意識喪失"
+
+msgid "Connection error dialog"
+msgstr "接続エラー表示"
+
+msgid "Victory banner"
+msgstr "勝利表示"
+
+msgid "Echo appeared"
+msgstr "音骸出現"
+
+msgid "Boss reward appeared"
+msgstr "ボス報酬マーク出現"
+
+msgid "Target lost without victory evidence"
+msgstr "目標消失、撃破未確認"
+
+msgid "No stable enemy health bar"
+msgstr "敵のHPバーを連続確認できません"
+
+msgid "Action still locked"
+msgstr "行動制限中"
+
+msgid "Transformation timed out"
+msgstr "変身待ち時間切れ"
+
+msgid "Combat time limit"
+msgstr "戦闘時間の上限"
