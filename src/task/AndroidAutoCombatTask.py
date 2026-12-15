@@ -142,6 +142,18 @@ def hiyuki_second_stage(frame):
     return ((blue - green > 45) & (red - green > 15)).mean() > 0.45
 
 
+def switch_locked(frame, active):
+    # A violet finisher normally has a white glyph. During hit stun the
+    # glyph dims while the portraits and even the attack button stay lit.
+    return active == 'hiyuki' and hiyuki_second_stage(frame) and not icon_lit(frame, LIBERATION)
+
+
+def visible_hp(frame):
+    # Average across the bar because the HP digits obscure part of its fill.
+    health = frame[677:684, 537:735]
+    return np.count_nonzero(health.min(axis=2) > 185) / len(health)
+
+
 class AndroidAutoCombatTask(AndroidCombatBase):
     # Landing and switching can briefly obscure the jump icon or portraits.
     layout_attempts = 5
@@ -192,7 +204,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 return True
         return False
 
-    def action_frame(self, active, deadline, practice, entering=False):
+    def action_frame(self, active, deadline, practice, entering=False, *, switching=False):
         # A transient occlusion must neither trigger more taps nor end a fight
         # immediately. Require two observations before engaging or resuming.
         seen = not entering
@@ -207,13 +219,14 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             if practice:
                 return frame, slots
             visible = enemy_visible(frame, in_combat=not entering)
-            if visible and seen:
+            can_act = visible and not (switching and switch_locked(frame, active))
+            if can_act and seen:
                 return frame, slots
-            seen = visible
+            seen = can_act
             self.sleep(0.12)
 
     def change_character(self, touch, slot, active, expected, deadline, practice):
-        for _ in range(2):
+        for attempt in range(2):
             with touch.finger(1, 1173, TEAM_Y[slot]):
                 touch.hold(0.08)
             self.sleep(1.1)
@@ -221,7 +234,11 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             # the same living team, target slot and enemy on consecutive
             # frames. A missing portrait or delayed switch must not be tapped.
             unchanged = 0
-            for _ in range(6):
+            waiting_for_recovery = False
+            for sample in range(18):
+                need_more_frames = waiting_for_recovery and unchanged < 3 and monotonic() < deadline
+                if sample >= 6 and not need_more_frames:
+                    break
                 self.sleep(0.1)
                 self.verify_target()
                 frame = self.next_frame()
@@ -234,6 +251,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     return
                 if current != active or slots[expected] != slot:
                     raise RuntimeError('Unexpected team while switching')
+                if not practice and attempt == 0 and switch_locked(frame, active):
+                    waiting_for_recovery = True
+                    unchanged = 0
+                    continue
                 unchanged = unchanged + 1 if enemy_visible(frame, in_combat=True) else 0
             if practice or unchanged < 3 or monotonic() >= deadline:
                 break
@@ -266,7 +287,38 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         if monotonic() < deadline:
             raise RuntimeError('Liberation unconfirmed, stopping without retry')
 
-    def use_button(self, touch, button, active, *, heavy=False):
+    def wait_for_skill_feedback(self, active, before, frame, deadline):
+        # A cooldown can arrive after the contact ripple has already faded.
+        # Keep observing the same cast without extending or repeating the tap.
+        start_hp = visible_hp(before)
+        start = monotonic()
+        until = min(deadline, start + 0.6)
+        disabled = False
+        recovered = False
+        while monotonic() < until:
+            if not self.ready(frame) or self.team(frame)[0] != active:
+                break
+            if skill_cooldown(frame):
+                return 'confirmed'
+            if not enemy_visible(frame, in_combat=True):
+                break
+            # Hiyuki can lose control before her HP bar updates. Require
+            # both damage and two recovered frames to skip a lost cast.
+            if active == 'hiyuki' and not icon_lit(frame, SKILL):
+                disabled = True
+                recovered = False
+                until = min(deadline, start + 2.5)
+            elif disabled:
+                damaged = 12 <= visible_hp(frame) <= start_hp - 10
+                if damaged and recovered:
+                    return 'interrupted'
+                recovered = damaged
+            self.sleep(0.08)
+            self.verify_target()
+            frame = self.next_frame()
+        return 'unconfirmed'
+
+    def use_button(self, touch, button, active, *, heavy=False, before=None, deadline=None):
         radius = 51 if button == ATTACK else 38
 
         def confirmed(frame):
@@ -307,7 +359,14 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 if sample is not None and sample.shape == (720, 1280, 3) and confirmed(sample):
                     break
             else:
-                raise RuntimeError(f'{active} touch unconfirmed at {button}')
+                feedback = 'unconfirmed'
+                if button == SKILL and before is not None and deadline is not None:
+                    feedback = self.wait_for_skill_feedback(active, before, frame, deadline)
+                if feedback == 'interrupted':
+                    self.log_info('Hiyuki skill interrupted by damage, skipping without retry')
+                    return
+                if feedback != 'confirmed':
+                    raise RuntimeError(f'{active} touch unconfirmed at {button}')
         self.info_add('Confirmed combat inputs')
         if button != ATTACK:
             self.sleep(0.65)
@@ -334,7 +393,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         active, _ = self.team(self.combat_frame())
         start = active
         deadline = monotonic() + 90
-        state = self.action_frame(active, deadline, practice, entering=True)
+        state = self.action_frame(active, deadline, practice, entering=True, switching=True)
         if active == 'lucilla':
             state = self.finish_transformation(touch, state, deadline, practice)
         while state:
@@ -368,7 +427,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 if button != ATTACK and (not icon_lit(frame, button) or skill_cooldown(frame, button)):
                     continue
                 heavy = not practice and active == 'hiyuki' and button == ATTACK and hiyuki_heavy_ready(frame)
-                self.use_button(touch, button, active, heavy=heavy)
+                self.use_button(touch, button, active, heavy=heavy, before=None if practice else frame, deadline=deadline)
             if not state:
                 break
             if active == start:
@@ -378,6 +437,6 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 self.info_add('Completed rotations')
                 if practice:
                     break
-            state = self.action_frame(active, deadline, practice)
+            state = self.action_frame(active, deadline, practice, switching=True)
         self.report = dict(self.info)
         return self.report

@@ -355,6 +355,95 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.down.assert_called_once()
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_waits_out_hit_before_switch_and_retry(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        locked = self.replay('switch_locked', 780, 525, enemy)
+        recovered = self.replay('switch_recovered', 780, 525, enemy)
+        self.task.next_frame.side_effect = [locked, recovered, locked, recovered, recovered]
+        state = self.task.action_frame('hiyuki', 90, False, switching=True)
+        self.assertIs(state[0], recovered)
+        self.assertEqual(self.task.next_frame.call_count, 5)
+        self.task.next_frame.reset_mock()
+        self.task.next_frame.side_effect = [recovered] * 5 + [locked] * 3 + [recovered] * 3 + [self.suisui]
+        taps = []
+
+        def tap(*args):
+            taps.append(self.task.next_frame.call_count)
+            return 0
+
+        self.down.side_effect = tap
+        self.task.change_character(MuMuTouch(self.executor), 1, 'hiyuki', 'suisui', 90, False)
+        self.assertEqual(taps, [0, 11])
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_still_locked_never_retries(self, hold):
+        self.task.next_frame.return_value = self.replay('switch_locked', 780, 525, self.replay('boss', 442, 35))
+        with self.assertRaisesRegex(RuntimeError, 'switch unconfirmed'):
+            self.task.change_character(MuMuTouch(self.executor), 1, 'hiyuki', 'suisui', 90, False)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_late_switch_while_locked_never_replays(self, hold):
+        locked = self.replay('switch_locked', 780, 525, self.replay('boss', 442, 35))
+        self.task.next_frame.side_effect = [locked] * 6 + [self.suisui]
+        self.task.change_character(MuMuTouch(self.executor), 1, 'hiyuki', 'suisui', 90, False)
+        self.down.assert_called_once()
+        self.assertEqual(self.task.info['Confirmed switches'], 1)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_suisui_delayed_skill_timer_confirms_only_one_tap(self, hold):
+        before = self.replay('boss', 442, 35, self.suisui)
+        cooling = self.replay('suisui_timer', 874, 599, before)
+        self.capture.get_frame.return_value = before
+        self.task.next_frame.side_effect = [before] * 9 + [cooling]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'suisui', before=before, deadline=90)
+        self.down.assert_called_once_with(42, 0, 1, *SKILL)
+        self.up.assert_called_once()
+        self.assertEqual(self.task.info['Confirmed combat inputs'], 1)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hit_interrupts_hiyuki_skill_without_replaying_or_counting(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        before, hit, recovered = [self.replay('hiyuki_' + name, 533, 570, enemy)
+                                  for name in ('before', 'hit', 'recovered')]
+        self.capture.get_frame.return_value = before
+        self.task.next_frame.side_effect = [before] * 7 + [hit, hit, recovered, recovered]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'hiyuki', before=before, deadline=90)
+        self.down.assert_called_once_with(42, 0, 1, *SKILL)
+        self.up.assert_called_once()
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+        self.assertEqual(self.task.next_frame.call_count, 11)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_unconfirmed_skill_requires_damage_and_recovery(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        before, hit, recovered = [self.replay('hiyuki_' + name, 533, 570, enemy)
+                                  for name in ('before', 'hit', 'recovered')]
+        self.capture.get_frame.return_value = before
+        wrong_team = self.replay('hiyuki_recovered', 533, 570, self.replay('boss', 442, 35, self.suisui))
+        lost_enemy = self.replay('hiyuki_recovered', 533, 570)
+        for last, after in ((hit, before), (hit, hit), (before, recovered), (hit, lost_enemy), (hit, wrong_team)):
+            self.down.reset_mock()
+            self.clock.side_effect = count(step=0.1)
+            self.task.next_frame.side_effect = [last] * 8 + [after] * 40
+            with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+                self.task.use_button(MuMuTouch(self.executor), SKILL, 'hiyuki', before=before, deadline=90)
+            self.down.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_delay_cannot_extend_combat_deadline(self, hold):
+        before = self.replay('hiyuki_before', 533, 570, self.replay('boss', 442, 35))
+        hit = self.replay('hiyuki_hit', 533, 570, before)
+        recovered = self.replay('hiyuki_recovered', 533, 570, before)
+        self.capture.get_frame.return_value = before
+        self.task.next_frame.side_effect = [hit] * 8 + [recovered, recovered]
+        with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+            self.task.use_button(MuMuTouch(self.executor), SKILL, 'hiyuki', before=before, deadline=0.15)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_liberation_setting_and_practice(self, hold):
         ready = self.replay('liberation', 780, 525, self.suisui)
         for practice, enabled in ((False, True), (False, False), (True, True)):
