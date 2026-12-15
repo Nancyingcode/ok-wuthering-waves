@@ -16,13 +16,27 @@ NEXT_MEMBER = {'hiyuki': 'suisui', 'suisui': 'lucilla', 'lucilla': 'hiyuki'}
 NORMAL_ATTACKS = {'suisui': 2, 'lucilla': 2, 'hiyuki': 6}
 
 
-def boss_visible(frame):
+def boss_status_visible(frame):
+    # The symbol changes with the boss phase, but stays white on a dark disc.
+    icon = frame[30:52, 399:421]
+    return np.mean(icon.min(axis=2) > 200) > 0.15 and np.mean(icon.max(axis=2) < 100) > 0.25
+
+
+def boss_visible(frame, *, in_combat=False):
     # The orange-to-red gradient drains from the right. Its left edge
     # stays anchored even when the white stagger gauge below is empty.
     bar = cv2.inRange(frame[35:49, 455:479], (20, 135, 230), (100, 210, 255))
     rows = np.count_nonzero(bar, axis=1) >= 20
     if 4 <= np.count_nonzero(rows) <= 8 and rows[6] and rows[7]:
         return True
+    # HP can round down to zero pixels before the boss dies. Both edges
+    # must span the depleted track. The status icon alone cannot start a fight.
+    sliver = np.all(np.count_nonzero(bar[5:8, :4], axis=1) >= 2)
+    if sliver or (in_combat and boss_status_visible(frame)):
+        top, track, bottom = frame[[37, 41, 44], 480:830].min(axis=2).astype(np.int16)
+        contrast = np.minimum(top, bottom) - track
+        if np.mean(contrast > 30) > 0.8:
+            return True
     # When staggered the fill flashes white. Its two bright edges span
     # the entire gauge, even across the dark part to the right of the fill.
     edges = frame[[37, 45], 455:830].min(axis=2)
@@ -31,8 +45,8 @@ def boss_visible(frame):
     return outlined and np.mean(fill > 235) > 0.8
 
 
-def enemy_visible(frame):
-    if boss_visible(frame):
+def enemy_visible(frame, *, in_combat=False):
+    if boss_visible(frame, in_combat=in_combat):
         return True
     # Hit effects can join the edge of a health bar. Keep horizontal runs
     # before measuring its shape. At close range ordinary bars can overlap
@@ -192,7 +206,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 return None
             if practice:
                 return frame, slots
-            visible = enemy_visible(frame)
+            visible = enemy_visible(frame, in_combat=not entering)
             if visible and seen:
                 return frame, slots
             seen = visible
@@ -220,7 +234,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     return
                 if current != active or slots[expected] != slot:
                     raise RuntimeError('Unexpected team while switching')
-                unchanged = unchanged + 1 if enemy_visible(frame) else 0
+                unchanged = unchanged + 1 if enemy_visible(frame, in_combat=True) else 0
             if practice or unchanged < 3 or monotonic() >= deadline:
                 break
         raise RuntimeError('Character switch unconfirmed')
