@@ -80,6 +80,18 @@ class TestAndroidDaily(unittest.TestCase):
         frame[30:59, 670:776] = 0
         self.assertIsNone(task.balance(frame))
 
+    def test_single_narrow_reserve_digit_in_guide_and_claim_dialog(self):
+        task = self.make_task(AndroidDomainTask)
+        task.once = 60
+        guide = screenshot('domain_tacet.png')
+        dialog = screenshot('domain_tacet_claim.png')
+        # Reuse the leading digit of 127/240 for a reserve balance of one.
+        for frame, offset in ((guide, 0), (dialog, 64)):
+            frame[30:59, 670 + offset:776 + offset] = 0
+            frame[30:59, 750 + offset:763 + offset] = dialog[30:59, 941:954]
+        self.assertEqual(task.balance(guide), (203, 1))
+        self.assertEqual(task.reward_dialog(dialog), (127, 1))
+
     def test_tacet_team_requires_full_title_and_all_members(self):
         task = self.make_task(AndroidDomainTask)
         frame = screenshot('domain_tacet_team.png')
@@ -312,6 +324,14 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertEqual([call.args[0].name for call in self.task.click_box.call_args_list],
                          ['chest_ready', 'reward_continue'])
 
+    def test_daily_scrollbar_after_leaving_controller_mode(self):
+        for name in ('cloud_daily.png', 'cloud_scrolled.png'):
+            frame = screenshot(name)
+            expected = self.task.scroll_thumb(frame)
+            self.assertIsNotNone(expected)
+            shifted = np.roll(frame, -2, axis=1)
+            self.assertEqual(self.task.scroll_thumb(shifted), expected)
+
     def test_covered_scrollbar_prevents_blind_swipes(self):
         frame = screenshot('cloud_daily.png')
         frame[:, 1246:1250] = 0
@@ -388,6 +408,15 @@ class TestAndroidDaily(unittest.TestCase):
         with patch.object(task, 'wait_page', return_value='terminal'):
             task.open_terminal()
         self.assertEqual(task.click_box.call_args.args[0].name, 'world_pad_menu')
+
+    def test_controller_world_with_character_action_instead_of_sprint(self):
+        frame = screenshot('pad_hints.png')
+        self.assertIsNone(self.task.page(frame))
+        frame[20:55, 1200:1240] = screenshot('world_pad.png')[20:55, 1200:1240]
+        self.assertEqual(self.task.page(frame), 'world')
+        self.assertIsNone(self.task.page(frame // 2))
+        frame[630:665, 1200:1240] = 0
+        self.assertIsNone(self.task.page(frame))
 
     def test_terminal_with_controller_focus_on_guide(self):
         terminal = screenshot('terminal_pad.png')

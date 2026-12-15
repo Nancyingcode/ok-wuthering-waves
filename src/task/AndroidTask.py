@@ -45,8 +45,10 @@ class AndroidTask(BaseTask):
         # Sprint can be replaced by a character action after casting a skill.
         if visible('world_terminal') and (visible('world_run') or visible('world_jump')):
             return 'world'
-        if visible('world_pad_menu') and visible('world_pad_run'):
-            return 'world'
+        if visible('world_pad_menu'):
+            # A character action can replace sprint while the controller prompts remain.
+            if visible('world_pad_run') or (visible('pad_lb') and visible('pad_rt')):
+                return 'world'
         if visible('terminal_close'):
             if visible('terminal_book') and visible('terminal_guide'):
                 return 'terminal'

@@ -9,8 +9,8 @@ from src.task.AndroidTask import AndroidTask, read_number
 CHESTS = {20: 502, 40: 673, 60: 843, 80: 1014, 100: 1184}
 
 
-def enlarge_digits(image):
-    return cv2.resize(image, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+def enlarge_digits(image, scale=3):
+    return cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
 
 
 class AndroidDailyTask(AndroidTask):
@@ -50,10 +50,12 @@ class AndroidDailyTask(AndroidTask):
 
     @staticmethod
     def scroll_thumb(frame):
-        track = frame[137:577, 1246:1250]
-        rows = np.flatnonzero(track.mean(axis=(1, 2)) > 170)
-        if 100 <= len(rows) <= 220 and np.all(np.diff(rows) == 1):
-            return int(rows[0]), int(rows[-1])
+        # After leaving controller mode the four-pixel track can sit two pixels further left.
+        for x in (1246, 1244):
+            track = frame[137:577, x:x + 4]
+            rows = np.flatnonzero(track.mean(axis=(1, 2)) > 170)
+            if 100 <= len(rows) <= 220 and np.all(np.diff(rows) == 1):
+                return int(rows[0]), int(rows[-1])
 
     def scroll_tasks(self, *, to_top):
         thumb = self.scroll_thumb(self.verified_frame('daily'))
