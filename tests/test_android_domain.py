@@ -127,6 +127,21 @@ class TestAndroidDomain(AndroidCombatCase):
         frame[:, 90:1190] = 0
         self.assertIsNone(beacon_x(frame))
 
+    def test_restart_centres_tinted_beam_before_moving(self):
+        t = self.task
+        touch = Mock()
+        beam = screenshot('domain_forgery_beam.png')
+        self.assertTrue(320 < beacon_x(beam) < 390)
+        t.combat_frame = Mock(side_effect=[beam, beam[:, ::-1].copy(), screenshot('domain_start.png')])
+        t.inside_domain = Mock(return_value=True)
+        t.label = Mock(return_value=None)
+        t.turn = Mock()
+        t.move = Mock()
+        t.approach_start(touch)
+        self.assertEqual(t.turn.call_args_list, [call(touch, -75), call(touch, 75)])
+        t.move.assert_not_called()
+        t.click_box.assert_called_once()
+
     def test_wave_timer_keeps_fight_active(self):
         t = self.task
         frame = screenshot('domain_combat.png')
@@ -136,3 +151,13 @@ class TestAndroidDomain(AndroidCombatCase):
             t.find_reward(Mock())
         t.click_box.assert_not_called()
         self.assertFalse(t.target_visible(self.world, in_combat=False))
+
+    def test_forgery_red_scenery_does_not_block_reward_approach(self):
+        t = self.task
+        frame = screenshot('domain_forgery_drop.png')
+        t.combat_frame = Mock(side_effect=[frame, self.world, self.world])
+        t.reward_prompt = Mock(side_effect=[None, 'claim', 'claim'])
+        t.move = Mock()
+        t.find_reward(Mock())
+        t.move.assert_called_once()
+        t.click_box.assert_called_once_with('claim', raise_if_not_found=True, after_sleep=0.8)

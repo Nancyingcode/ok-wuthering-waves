@@ -529,10 +529,13 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         finisher = self.replay('finisher', 780, 525)
         self.assertTrue(liberation_ready(finisher))
         self.assertTrue(hiyuki_second_stage(finisher))
+        blue = self.replay('blue_finisher', 780, 525)
+        self.assertTrue(liberation_ready(blue))
+        self.assertTrue(hiyuki_second_stage(blue))
         self.assertFalse(hiyuki_second_stage(self.replay('liberation', 780, 525)))
         self.assertTrue(hiyuki_heavy_ready(self.replay('heavy', 941, 489)))
         self.assertFalse(hiyuki_heavy_ready(self.world))
-        self.task.next_frame.side_effect = [None, finisher, finisher, None, self.world, self.world]
+        self.task.next_frame.side_effect = [None, blue, blue, None, self.world, self.world]
         touch = MuMuTouch(self.executor)
         self.task.cast_liberation(touch, 'hiyuki', 90)
         self.task.cast_liberation(touch, 'hiyuki', 90, finisher=True)

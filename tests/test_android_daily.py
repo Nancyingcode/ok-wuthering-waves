@@ -79,6 +79,45 @@ class TestAndroidDaily(unittest.TestCase):
         frame[30:59, 670:776] = 0
         self.assertIsNone(task.balance(frame))
 
+    def test_tacet_team_requires_full_title_and_all_members(self):
+        task = self.make_task(AndroidDomainTask)
+        frame = screenshot('domain_tacet_team.png')
+        task.title = '影造圆庭·凝率'
+        self.assertEqual(task.team_button(frame).name, '开启挑战')
+        task.title = '影造圆庭'
+        self.assertIsNone(task.team_button(frame))
+        task.title = '影造圆庭·凝率'
+        frame[531:586, 719:827] = 0
+        self.assertIsNone(task.team_button(frame))
+
+    def test_tacet_obscured_clock_needs_countdown(self):
+        task = self.make_task(AndroidDomainTask)
+        frame = screenshot('domain_tacet_clock.png')
+        self.assertTrue(task.target_visible(frame, in_combat=True))
+        frame[85:118, 603:710] = 0
+        self.assertFalse(task.target_visible(frame, in_combat=True))
+
+    def test_tacet_two_single_claims_restart_then_exit(self):
+        task = self.make_task(AndroidDomainTask)
+        task.once = 60
+        task.info.update({'Waveplates used': 0, 'back_up_stamina': 0})
+        task.begin_round = Mock()
+        task.find_reward = Mock()
+        task.verify_target = Mock()
+        task.sleep = Mock()
+        task.click = Mock()
+        # Replay two separate live claims. One point regenerated between them.
+        frames = []
+        for name, copies in [('claim', 2), ('restart', 3), ('second', 2), ('exit', 3)]:
+            frames.extend([screenshot(f'domain_tacet_{name}.png')] * copies)
+        task.observe = Mock(side_effect=frames + [screenshot('combat_touch.png')] * 2)
+        task.farm(Mock(), 127, 120, False)
+        self.assertEqual(task.info['Waveplates used'], 120)
+        self.assertEqual(task.info['Pending Waveplates'], 0)
+        self.assertEqual(task.info['current_stamina'], 8)
+        self.assertEqual([c.args[:2] for c in task.click.call_args_list], [(465, 452)] * 2)
+        self.assertEqual([c.args[0].name for c in task.click_box.call_args_list], ['重新挑战', '退出副本'])
+
     def test_domain_price_and_settlement(self):
         task = self.make_task(AndroidDomainTask)
         self.assertTrue(task.target_visible(screenshot('domain_wave.png'), in_combat=True))
@@ -87,7 +126,10 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertEqual(task.reward_dialog(frame), (205, 50))
         task.once = 60
         self.assertIsNone(task.reward_dialog(frame))
+        tacet = screenshot('domain_tacet_claim.png')
+        self.assertEqual(task.reward_dialog(tacet), (127, 0))
         task.once = 40
+        self.assertIsNone(task.reward_dialog(tacet))
         frame[431:474, 758:809] = 0
         self.assertIsNone(task.reward_dialog(frame))
         self.assertIsNone(task.reward_dialog(screenshot('reward.png')))
