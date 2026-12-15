@@ -2253,3 +2253,6 @@ msgstr "캡처가 진행 중입니다. 캡처를 재개한 후 다시 일시 정
 
 msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
 msgstr "선택한 MuMu 인스턴스를 시작하고 MuMuManager.exe 경로를 확인하세요."
+
+msgid "Confirmed liberations"
+msgstr "확인된 공명 해방 횟수"

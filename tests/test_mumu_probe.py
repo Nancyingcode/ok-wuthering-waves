@@ -37,9 +37,26 @@ class TestMuMuProbe(unittest.TestCase):
             manager.verify_target(PACKAGE)
         manager.device.app_current.assert_not_called()
         info.return_value = self.info
+        manager.device.shell.return_value = ''
         manager.device.app_current.return_value.package = 'app.lawnchair'
         with self.assertRaisesRegex(RuntimeError, 'app.lawnchair'):
             manager.verify_target(PACKAGE)
+
+    @patch('src.mumu.instance_info')
+    def test_display_focus_avoids_activity_dump_and_rejects_ambiguous_focus(self, info):
+        manager = MuMuDeviceManager.__new__(MuMuDeviceManager)
+        manager.instance = info.return_value = self.info
+        manager.manager = 'MuMuManager.exe'
+        manager.index = 3
+        manager.bound_device = Mock()
+        focus = '  mCurrentFocus=Window{51fbccb u0 com.kuro.cloudgame/.GameActivity}'
+        manager.device.shell.return_value = focus
+        self.assertEqual(manager.verify_target('com.kuro.cloudgame'), 'com.kuro.cloudgame')
+        for output in ('mCurrentFocus=null', focus + '\n' + focus, focus.replace('cloudgame', 'other')):
+            manager.device.shell.return_value = output
+            with self.assertRaises(RuntimeError):
+                manager.verify_target('com.kuro.cloudgame')
+        manager.device.app_current.assert_not_called()
 
     def test_frame_statistics_distinguish_static_content_from_capture_failures(self):
         capture = Mock()

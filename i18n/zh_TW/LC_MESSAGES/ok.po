@@ -2376,3 +2376,6 @@ msgstr "擷取仍在忙碌。請恢復擷取，再暫停後重試。"
 
 msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
 msgstr "請啟動所選的 MuMu 執行個體，並檢查 MuMuManager.exe 的路徑。"
+
+msgid "Confirmed liberations"
+msgstr "已確認共鳴解放次數"

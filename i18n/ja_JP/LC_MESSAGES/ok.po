@@ -720,7 +720,7 @@ msgid "Toggle the levitator and verify if the character is floating"
 msgstr ""
 
 msgid "Use Liberation"
-msgstr ""
+msgstr "共鳴解放を使用"
 
 msgid "Daily"
 msgstr ""
@@ -2250,3 +2250,6 @@ msgstr "キャプチャは処理中です。再開してからもう一度一時
 
 msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
 msgstr "選択した MuMu インスタンスを起動し、MuMuManager.exe のパスを確認してください。"
+
+msgid "Confirmed liberations"
+msgstr "確認済みの共鳴解放回数"

@@ -770,7 +770,7 @@ msgid "Toggle the levitator and verify if the character is floating"
 msgstr ""
 
 msgid "Use Liberation"
-msgstr ""
+msgstr "Usar Liberación de Resonancia"
 
 msgid "Daily"
 msgstr ""
@@ -2235,3 +2235,6 @@ msgstr "La captura está ocupada. Reanúdala, vuelve a pausarla e inténtalo de 
 
 msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
 msgstr "Inicia la instancia de MuMu seleccionada y verifica la ruta de MuMuManager.exe."
+
+msgid "Confirmed liberations"
+msgstr "Liberaciones confirmadas"

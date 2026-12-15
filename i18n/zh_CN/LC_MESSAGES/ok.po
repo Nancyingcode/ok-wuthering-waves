@@ -2298,3 +2298,6 @@ msgstr "采集仍在忙碌。请恢复采集，再暂停后重试。"
 
 msgid "Start the selected MuMu instance and check the path to MuMuManager.exe."
 msgstr "请启动所选 MuMu 实例，并检查 MuMuManager.exe 的路径。"
+
+msgid "Confirmed liberations"
+msgstr "已确认共鸣解放次数"
