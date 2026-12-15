@@ -13,6 +13,7 @@ from src.mumu import ANDROID_TASKS, daily_config
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
+from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import read_number
 
@@ -57,13 +58,22 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
         tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask,
-                 AndroidAutoCombatTask)
+                 AndroidAutoCombatTask, AndroidFarmEchoTask)
         self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
         claim = self.make_task(AndroidDailyClaimTask)
         self.assertNotEqual(self.task.name, claim.name)
         self.assertTrue(claim.claim_rewards)
         self.assertFalse(self.task.claim_rewards)
+
+    def test_wanji_absorption_receipt(self):
+        task = self.make_task(AndroidFarmEchoTask)
+        task.sleep = Mock()
+        frame = screenshot('combat_touch.png')
+        frame[330:426, 30:360] = screenshot('wanji_absorbed.png')
+        task.next_frame.return_value = frame
+        self.assertTrue(task.confirm_absorption())
+        task.click_box.assert_not_called()
 
     def test_failed_restart_clears_previous_result(self):
         self.task.report = {'activity': 110}

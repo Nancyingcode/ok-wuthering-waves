@@ -2343,3 +2343,51 @@ msgstr "변신 시간 초과"
 
 msgid "Combat time limit"
 msgstr "전투 제한 시간 도달"
+
+msgid "Farm Echo at Wanji"
+msgstr "만기대 에코 파밍"
+
+msgid "Hiyuki, Lucilla and Suisui. Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "Hiyuki, Lucilla, Suisui 고정 파티로 오픈 월드에서 IPC로 시작합니다. 무료 에코만 흡수하며 결정 웨이브 플레이트를 소모하지 않습니다."
+
+msgid "Number of boss defeats (1-20). Drops are not guaranteed."
+msgstr "보스 처치 횟수(1~20). 에코 드롭은 보장되지 않습니다."
+
+msgid "Boss defeats"
+msgstr "보스 처치 횟수"
+
+msgid "Echoes absorbed"
+msgstr "흡수한 에코"
+
+msgid "No Echo found"
+msgstr "에코 미발견 횟수"
+
+msgid "Failed attempts"
+msgstr "실패 횟수"
+
+msgid "Farm count reached"
+msgstr "목표 횟수 달성"
+
+msgid "Cannot travel during combat"
+msgstr "전투 중 이동 불가"
+
+msgid "Boss did not respawn"
+msgstr "보스 재등장 대기 시간 초과"
+
+msgid "Movement blocked"
+msgstr "이동 또는 시점 변경 응답 없음"
+
+msgid "Enemy returned during pickup"
+msgstr "수집 중 적 재등장"
+
+msgid "Absorption unconfirmed"
+msgstr "흡수 미확인"
+
+msgid "Unexpected combat result"
+msgstr "예상하지 못한 전투 결과"
+
+msgid "Cannot confirm retreat"
+msgstr "후퇴 조건 미확인"
+
+msgid "Repeat Farm Count must be between 1 and 20"
+msgstr "반복 횟수는 1~20의 정수여야 합니다"

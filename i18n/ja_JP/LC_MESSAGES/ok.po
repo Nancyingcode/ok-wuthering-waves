@@ -2340,3 +2340,51 @@ msgstr "変身待ち時間切れ"
 
 msgid "Combat time limit"
 msgstr "戦闘時間の上限"
+
+msgid "Farm Echo at Wanji"
+msgstr "万機台で音骸収集"
+
+msgid "Hiyuki, Lucilla and Suisui. Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "Hiyuki、Lucilla、Suisui の固定編成。IPC でオープンワールドから開始。無料の音骸のみ吸収し、結晶波長板は消費しません。"
+
+msgid "Number of boss defeats (1-20). Drops are not guaranteed."
+msgstr "ボスの討伐回数（1～20）。音骸が出現しない場合もあります。"
+
+msgid "Boss defeats"
+msgstr "ボス討伐回数"
+
+msgid "Echoes absorbed"
+msgstr "音骸吸収数"
+
+msgid "No Echo found"
+msgstr "音骸未発見の回数"
+
+msgid "Failed attempts"
+msgstr "失敗回数"
+
+msgid "Farm count reached"
+msgstr "目標回数に到達"
+
+msgid "Cannot travel during combat"
+msgstr "戦闘中は移動できません"
+
+msgid "Boss did not respawn"
+msgstr "ボス再出現待ちがタイムアウト"
+
+msgid "Movement blocked"
+msgstr "移動または視点変更に反応なし"
+
+msgid "Enemy returned during pickup"
+msgstr "回収中に敵が再出現"
+
+msgid "Absorption unconfirmed"
+msgstr "吸収を確認できません"
+
+msgid "Unexpected combat result"
+msgstr "ボスのドロップを確認できません"
+
+msgid "Cannot confirm retreat"
+msgstr "撤退条件を確認できません"
+
+msgid "Repeat Farm Count must be between 1 and 20"
+msgstr "周回数は1～20の整数で指定してください"

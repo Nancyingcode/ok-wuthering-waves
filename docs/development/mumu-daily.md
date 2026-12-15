@@ -8,7 +8,7 @@
 
 1. 在「截图方式」页填写「MuMu 实例编号」（初始为 3）。程序默认从注册表查找 MuMuPlayer，也可点击文件夹按钮选择 `MuMuManager.exe`。
 2. 将「运行平台」从「PC」切换到「Android · MuMu」。连接成功后核对设备名称和编号，连接失败时保留 PC。切换本身不会启动游戏、领奖或战斗。
-3. 打开原「任务」页，在对应卡片上点击「开始」。安卓模式仅显示六项任务，PC 触发器和专属页面暂时隐藏。
+3. 打开原「任务」页，在对应卡片上点击「开始」。安卓模式仅显示七项任务，PC 触发器和专属页面暂时隐藏。
 4. 需要切回 PC 时，先停止执行中和排队的任务，在「截图方式」页暂停运行，再将「运行平台」选回「PC」。更换实例或实例重启后，也请先切回 PC 再重新连接。
 
 - **查询每日进度** 读取活跃度、波片消耗、任务积分和各档宝箱状态，保留可领取奖励。
@@ -65,6 +65,18 @@
 
 任务不操作摇杆、不寻敌跑图、不领取战斗奖励。请先手动接近敌人。技能和普攻会造成位移，请避开悬崖。
 
+## 万机台刷声骸
+
+第七张任务卡只支持国服简体中文云鸣潮、1280×720、MuMu IPC 和绯雪、洛瑟菈、穗穗。先在大世界安全位置站稳，确保已解锁万机台快速旅行。支持开场从手柄切回默认触屏。请勿在战斗、剧情或副本中启动。
+
+「刷多少次」默认为 1，可填 1 至 20 的整数，按确认击败次数停止。任务从指南的「素材获取 → 讨伐强敌」找到万机台首领所在行，点地图图标，核对首领和地点后快速旅行。目标行需要在列表可见范围内。到达后最多等待 165 秒，连续看到首领才前进，未接敌会短暂转向查找。开战后沿用固定队伍战斗的切人、解放和战果判定。
+
+万机台单场战斗时限为 120 秒，血条消失后最多观察 8 秒，给击败特效留出消退时间。常规连段中若按键反馈缺失，连续两帧确认原角色和首领血条后可提前结束连段，不补按、不计入成功输入。每场最多跳过两次，切人、解放和变身连按不适用。
+
+击败后，任务在附近转动视角、向金色声骸移动，只点击连续两帧确认的「吸收」。**不领取首领奖励，不消耗波片**。吸收按钮消失且左侧出现对应声骸的获取提示才计入「已吸收声骸」。搜索范围内未发现提示时记录「未找到声骸次数」，可能漏检。已点击但无法确认获取时停止，不补点。
+
+每轮结束后会通过地图上可见的中枢信标恢复，还有剩余次数时再次传送到万机台。未遇敌、脱战、战斗超时或战斗输入未确认时，尝试回信标重新出发，单次任务累计两次失败即停止。低血量时尝试回信标后停止。阵亡、断线、未知界面或无法确认路线时请检查现场。任务不会使用复活道具。
+
 ## 命令行（仅每日活跃度）
 
 以下示例选定 3 号实例。把路径替换为本机的 MuMuManager.exe。
@@ -92,7 +104,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_combat.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。

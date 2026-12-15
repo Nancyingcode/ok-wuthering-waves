@@ -169,6 +169,11 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         result[32:bottom, 390:895] = scene[32:bottom, 390:895]
         return result
 
+    def test_partial_track_at_scene_boundary_is_not_an_enemy(self):
+        frame = self.world.copy()
+        frame[435:477] = screenshot('combat_clipped_track.png')
+        self.assertFalse(enemy_visible(frame, in_combat=True))
+
     def test_enemy_regions_and_idle_screens(self):
         for name in ('cloud_game_combat', 'in_combat', 'fleurdelys_health_bar'):
             self.assertTrue(enemy_visible(self.with_enemy(self.world, name)), name)
