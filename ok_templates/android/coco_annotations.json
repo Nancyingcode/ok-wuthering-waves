@@ -173,6 +173,42 @@
       "file_name": "wanji_spawn.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 30,
+      "file_name": "domain_combat.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 31,
+      "file_name": "domain_start.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 32,
+      "file_name": "domain_list.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 33,
+      "file_name": "domain_team.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 34,
+      "file_name": "domain_cost.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 35,
+      "file_name": "domain_exit.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -1059,6 +1095,123 @@
       ],
       "area": 7314.0,
       "iscrowd": 0
+    },
+    {
+      "id": 159,
+      "image_id": 30,
+      "category_id": 70,
+      "bbox": [
+        580.0,
+        90.0,
+        24.0,
+        23.0
+      ],
+      "area": 552.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 160,
+      "image_id": 30,
+      "category_id": 71,
+      "bbox": [
+        110.0,
+        241.0,
+        68.0,
+        23.0
+      ],
+      "area": 1564.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 161,
+      "image_id": 35,
+      "category_id": 78,
+      "bbox": [
+        23.0,
+        25.0,
+        33.0,
+        38.0
+      ],
+      "area": 1254.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 162,
+      "image_id": 31,
+      "category_id": 72,
+      "bbox": [
+        868.0,
+        293.0,
+        91.0,
+        30.0
+      ],
+      "area": 2730.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 163,
+      "image_id": 32,
+      "category_id": 73,
+      "bbox": [
+        1111.0,
+        224.0,
+        106.0,
+        27.0
+      ],
+      "area": 2862.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 164,
+      "image_id": 33,
+      "category_id": 74,
+      "bbox": [
+        384.0,
+        546.0,
+        55.0,
+        25.0
+      ],
+      "area": 1375.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 165,
+      "image_id": 33,
+      "category_id": 75,
+      "bbox": [
+        734.0,
+        546.0,
+        78.0,
+        25.0
+      ],
+      "area": 1950.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 166,
+      "image_id": 33,
+      "category_id": 76,
+      "bbox": [
+        1132.0,
+        546.0,
+        55.0,
+        25.0
+      ],
+      "area": 1375.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 167,
+      "image_id": 34,
+      "category_id": 77,
+      "bbox": [
+        1051.0,
+        599.0,
+        67.0,
+        27.0
+      ],
+      "area": 1809.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -1400,6 +1553,51 @@
     {
       "id": 69,
       "name": "wanji_boss",
+      "supercategory": ""
+    },
+    {
+      "id": 70,
+      "name": "domain_clock",
+      "supercategory": ""
+    },
+    {
+      "id": 71,
+      "name": "domain_abandon",
+      "supercategory": ""
+    },
+    {
+      "id": 72,
+      "name": "domain_start",
+      "supercategory": ""
+    },
+    {
+      "id": 73,
+      "name": "domain_direct",
+      "supercategory": ""
+    },
+    {
+      "id": 74,
+      "name": "domain_hiyuki",
+      "supercategory": ""
+    },
+    {
+      "id": 75,
+      "name": "domain_lucilla",
+      "supercategory": ""
+    },
+    {
+      "id": 76,
+      "name": "domain_suisui",
+      "supercategory": ""
+    },
+    {
+      "id": 77,
+      "name": "domain_40",
+      "supercategory": ""
+    },
+    {
+      "id": 78,
+      "name": "domain_exit",
       "supercategory": ""
     }
   ]

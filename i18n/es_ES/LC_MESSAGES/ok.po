@@ -2373,3 +2373,36 @@ msgstr "No se puede confirmar la retirada"
 
 msgid "Repeat Farm Count must be between 1 and 20"
 msgstr "El número de rondas debe ser un entero de 1 a 20"
+
+msgid "Waveplate challenges"
+msgstr "Desafíos con Cristales de Ondas"
+
+msgid "Fixed team, IPC. A zero budget only checks Waveplates. Never refill."
+msgstr "Equipo fijo con IPC. Un límite de 0 solo consulta el saldo. Sin recargas."
+
+msgid "Waveplate budget"
+msgstr "Límite de Cristales de Ondas"
+
+msgid "Double claim"
+msgstr "Priorizar recompensa doble"
+
+msgid "Current Waveplates only (0-480 per run)."
+msgstr "Solo el saldo actual, de 0 a 480 por ejecución."
+
+msgid "Pending Waveplates"
+msgstr "Consumo pendiente de verificar"
+
+msgid "陨翼云渊"
+msgstr "陨翼云渊 (espada)"
+
+msgid "静灭云渊"
+msgstr "静灭云渊 (rectificador)"
+
+msgid "裂斩云渊"
+msgstr "裂斩云渊 (mandoble)"
+
+msgid "碎蚀云渊"
+msgstr "碎蚀云渊 (brazales)"
+
+msgid "玄幽东岳无音区"
+msgstr "Zona Tácita de 玄幽东岳"

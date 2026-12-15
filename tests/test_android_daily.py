@@ -13,6 +13,7 @@ from src.mumu import ANDROID_TASKS, daily_config
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
+from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import read_number
@@ -58,13 +59,44 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
         tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask,
-                 AndroidAutoCombatTask, AndroidFarmEchoTask)
+                 AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask)
         self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
         claim = self.make_task(AndroidDailyClaimTask)
         self.assertNotEqual(self.task.name, claim.name)
         self.assertTrue(claim.claim_rewards)
         self.assertFalse(self.task.claim_rewards)
+
+    def test_domain_counters_and_row_are_separate_from_daily_progress(self):
+        task = self.make_task(AndroidDomainTask)
+        task.title = '玄幽东岳无音区'
+        frame = screenshot('domain_tacet.png')
+        self.assertEqual(task.balance(frame), (203, 50))
+        self.assertEqual(task.direct_challenge(frame).y, 568)
+        task.title = '贝币'
+        self.assertIsNone(task.direct_challenge(frame))
+        self.assertIsNone(task.balance(screenshot('daily.png')))
+        frame[30:59, 670:776] = 0
+        self.assertIsNone(task.balance(frame))
+
+    def test_domain_price_and_settlement(self):
+        task = self.make_task(AndroidDomainTask)
+        self.assertTrue(task.target_visible(screenshot('domain_wave.png'), in_combat=True))
+        task.once = 40
+        frame = screenshot('domain_claim.png')
+        self.assertEqual(task.reward_dialog(frame), (205, 50))
+        task.once = 60
+        self.assertIsNone(task.reward_dialog(frame))
+        task.once = 40
+        frame[431:474, 758:809] = 0
+        self.assertIsNone(task.reward_dialog(frame))
+        self.assertIsNone(task.reward_dialog(screenshot('reward.png')))
+        self.assertEqual(task.settlement(screenshot('domain_result.png')), (125,))
+        self.assertIsNone(task.settlement(frame))
+        button = task.reward_prompt(screenshot('domain_prompt.png'))
+        self.assertTrue(860 < button.x < 880 and 285 < button.y < 305)
+        self.assertIsNone(task.reward_prompt(screenshot('domain_start.png')))
+        task.click_box.assert_not_called()
 
     def test_wanji_absorption_receipt(self):
         task = self.make_task(AndroidFarmEchoTask)
