@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import subprocess
 from types import SimpleNamespace
 
@@ -119,8 +120,18 @@ class MuMuDeviceManager(DeviceManager):
         current = instance_info(self.manager, self.index)
         if any(current[key] != self.instance[key] for key in ('pid', 'adb_port', 'android_version')):
             raise RuntimeError('MuMu instance changed during the probe')
-        app = self.device.app_current()
-        foreground = app.package if app else None
+        # On MuMu Android 15 app_current() falls through to a multi-second
+        # activity dump. Check window focus before each input instead, until
+        # adbutils supports the displays output directly.
+        displays = self.device.shell(['dumpsys', 'window', 'displays'])
+        if 'mCurrentFocus=' in displays:
+            matches = re.findall(r'mCurrentFocus=Window\{\S+ u\d+ ([\w.]+)/', displays)
+            if len(matches) != 1 or displays.count('mCurrentFocus=') != 1:
+                raise RuntimeError('Cannot identify the foreground app')
+            foreground = matches[0]
+        else:
+            app = self.device.app_current()
+            foreground = app.package if app else None
         if not foreground:
             raise RuntimeError('Cannot identify the foreground app')
         if package and foreground != package:

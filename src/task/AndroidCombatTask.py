@@ -26,14 +26,16 @@ def skill_cooldown(frame, center=SKILL):
     # The decimal point moves right for a two-digit cooldown. Match the
     # white dot and its dark outline rather than a specific character icon.
     x, y = center
-    digits = frame[y + 6:y + 12, x - 3:x + 13].min(axis=2)
+    # The decimal can shift a pixel vertically as the touch HUD animates.
+    digits = frame[y + 5:y + 12, x - 3:x + 13].min(axis=2)
     for offset in (2, 3, 9, 10):
-        dot = digits[:3, offset:offset + 3]
-        below = digits[4:, offset:offset + 3]
-        # The translucent echo icon can brighten the bottom outline.
-        sides = digits[:3, [offset - 2, offset + 4]]
-        if dot.mean() > 225 and below.mean() < 155 and sides.mean() < 135:
-            return True
+        for row in (0, 1):
+            dot = digits[row:row + 3, offset:offset + 3]
+            below = digits[row + 4:row + 6, offset:offset + 3]
+            # The translucent echo icon can brighten the bottom outline.
+            sides = digits[row:row + 3, [offset - 2, offset + 4]]
+            if dot.mean() > 225 and below.mean() < 155 and sides.mean() < 135:
+                return True
     return False
 
 
