@@ -394,6 +394,60 @@ class TestAndroidAutoCombat(AndroidCombatCase):
             self.task.next_frame.side_effect = [start] * 3 + [self.suisui, before] + frames + [self.suisui] * 35
             self.assertEqual(self.task.run()['Combat result'], expected)
 
+    def test_distant_enemy_needs_level_track_and_partial_gauge(self):
+        frame = self.replay('distant_track', 718, 233)
+        self.assertFalse(enemy_visible(frame))
+        self.assertTrue(enemy_visible(frame, in_combat=True))
+        for top, bottom in ((233, 249), (250, 257), (257, 265)):
+            hidden = frame.copy()
+            hidden[top:bottom, 758:851] = 0
+            if top == 257:
+                hidden[top:bottom, 718:758] = 0
+            self.assertFalse(enemy_visible(hidden, in_combat=True), top)
+
+    def test_close_enemy_label_can_start_beyond_the_red_fill(self):
+        frame = self.replay('offset_label', 525, 158)
+        self.assertFalse(enemy_visible(frame))
+        self.assertTrue(enemy_visible(frame, in_combat=True))
+        for top, bottom in ((158, 190), (198, 211)):
+            hidden = frame.copy()
+            hidden[top:bottom, 525:780] = 0
+            self.assertFalse(enemy_visible(hidden, in_combat=True))
+
+    def test_near_striped_hp_needs_label_borders_and_separate_gauge(self):
+        frame = self.replay('near_stripes', 830, 71)
+        self.assertFalse(enemy_visible(frame))
+        self.assertTrue(enemy_visible(frame, in_combat=True))
+        for top, bottom in ((71, 96), (98, 102), (107, 111), (112, 121)):
+            hidden = frame.copy()
+            hidden[top:bottom, 830:1100] = 0
+            self.assertFalse(enemy_visible(hidden, in_combat=True), top)
+
+    def test_reflections_require_three_bright_controls_in_combat(self):
+        frame = self.replay('glare_run', 1097, 470)
+        frame = self.replay('glare_terminal', 1176, 30, frame)
+        self.assertFalse(self.task.ready(frame))
+        self.task.engaged_at = 1
+        self.assertTrue(self.task.ready(frame))
+        self.assertFalse(self.task.ready(frame // 2))
+        for x, y in ((1105, 475), (1101, 602), (1181, 35)):
+            blocked = frame.copy()
+            blocked[y:y + 65, x:x + 65] = 0
+            self.assertFalse(self.task.ready(blocked))
+
+    def test_occlusion_requires_two_new_sightings_and_same_character(self):
+        self.task.engaged_at = 1
+        enemy = self.replay('boss', 442, 35)
+        blocked = self.world // 2
+        self.task.next_frame.side_effect = [blocked] * 10 + [enemy, blocked, enemy, enemy]
+        frame, _ = self.task.action_frame('hiyuki', 90, False)
+        self.assertIs(frame, enemy)
+        self.assertEqual(self.task.next_frame.call_count, 14)
+        self.task.next_frame.side_effect = [blocked, self.replay('boss', 442, 35, self.suisui)]
+        with self.assertRaisesRegex(RuntimeError, 'active character'):
+            self.task.action_frame('hiyuki', 90, False)
+        self.down.assert_not_called()
+
     def test_occlusion_does_not_prove_death_or_victory(self):
         self.task.next_frame.return_value = self.world // 2
         self.task.screenshot = Mock()
@@ -674,6 +728,32 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.up.assert_called_once()
         self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
         self.assertEqual(self.task.next_frame.call_count, 11)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_briefly_hidden_skill_waits_for_timer_on_original_character(self, hold):
+        before = self.replay('boss', 442, 35, self.suisui)
+        self.capture.get_frame.return_value = before
+        blocked = before // 2
+        cooling = self.replay('suisui_timer', 874, 599, before)
+        self.task.next_frame.side_effect = [before] * 7 + [blocked, blocked, cooling]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'suisui', before=before, deadline=90)
+        self.assertEqual(self.task.info['Confirmed combat inputs'], 1)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hit_during_ripple_check_then_hidden_enemy_and_partial_heal(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        before, hit, recovered = [self.replay('stun_' + name, 533, 599, enemy)
+                                  for name in ('before', 'hit', 'healed')]
+        hidden = self.replay('stun_healed', 533, 599)
+        self.capture.get_frame.return_value = before
+        self.task.next_frame.side_effect = [hit] * 6 + [hidden, hidden, recovered, hidden, recovered, recovered]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'hiyuki', before=before, deadline=90)
+        self.assertEqual(self.task.next_frame.call_count, 12)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hiyuki_skill_and_finisher_must_both_recover_after_lock(self, hold):

@@ -76,14 +76,25 @@ def enemy_visible(frame, *, in_combat=False):
                 top, track, bottom = scene[[y - 2, y + 1, y + h + 1], x + 12:x + 66].min(axis=2)
                 if np.mean(np.minimum(top, bottom) > track.astype(int) + 25) > 0.8:
                     return True
-        if in_combat and 8 <= w < 32 and 3 <= h <= 8 and y >= 28:
-            # A nearly empty bar no longer reaches the centred level label.
+        if in_combat and 8 <= w < 80 and 3 <= h <= 8 and y >= 28:
+            # At close range even 60 px of HP can stop short of the label.
             # Require the long stagger gauge below it to exclude red scenery.
             label = scene[y - 28:y, x + 48:x + 150]
             gauge = scene[y + h + 2:y + h + 9, x:x + 105]
             if gauge.size and np.count_nonzero(label.min(axis=2) > 180) >= 15:
                 bright = np.count_nonzero(gauge.min(axis=2) > 145, axis=1)
                 if 1 <= np.count_nonzero(bright > 80) <= 3:
+                    return True
+        # Close-up stagger stripes can include the border in the red mask.
+        # Allow a one-pixel shift only with the level and a separate thin
+        # white gauge below both bright edges.
+        if in_combat and 100 <= w <= 320 and 8 <= h <= 13 and y >= 28:
+            label = scene[y - 28:y - 3, x:x + w].min(axis=2)
+            if np.count_nonzero(label > 180) >= 30:
+                strip = scene[y - 1:y + h + 10, x:x + w].min(axis=2)
+                lines = np.mean(strip > 150, axis=1) > 0.7
+                gauge_rows = np.count_nonzero(lines[h + 4:])
+                if lines[:2].any() and lines[h:h + 2].any() and 1 <= gauge_rows <= 4:
                     return True
         if not (32 <= w <= 320 and 3 <= h <= 11 and w >= 8 * h):
             continue
@@ -99,6 +110,26 @@ def enemy_visible(frame, *, in_combat=False):
         # The striped variant has a bright border on both long edges.
         edges = frame[[y - 1, y + h], x:x + w]
         if np.all(np.mean(edges.min(axis=2) > 150, axis=1) > 0.5):
+            return True
+    return in_combat and distant_enemy_visible(scene, stripes)
+
+
+def distant_enemy_visible(scene, stripes):
+    # Knockback can shrink the fill to two rows. Keep the normal mask
+    # strict and require the level, empty track and remaining stagger gauge.
+    runs = cv2.morphologyEx(stripes, cv2.MORPH_OPEN, np.ones((2, 16), np.uint8))
+    for contour in cv2.findContours(runs, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+        x, y, w, h = cv2.boundingRect(contour)
+        if not (16 <= w <= 40 and 2 <= h <= 4 and y >= 17 and x + 100 <= scene.shape[1]):
+            continue
+        level = scene[y - 17:y - 3, x + 34:x + 82].min(axis=2) > 180
+        if not (15 <= level.sum() <= 120 and np.count_nonzero(level.any(axis=1)) >= 5):
+            continue
+        top, track, bottom = scene[[y - 3, y, y + h + 1], x + 40:x + 100].min(axis=2)
+        if np.mean(np.minimum(top, bottom) > track.astype(int) + 25) < 0.75:
+            continue
+        gauge = scene[y + h + 2:y + h + 6, x:x + 45].min(axis=2)
+        if 1 <= np.count_nonzero(np.sum(gauge > 145, axis=1) >= 32) <= 2:
             return True
     return False
 
@@ -345,7 +376,14 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         # Bright hit effects can obscure the menu or sprint button. Require
         # the touch jump control and an independent, undimmed HUD anchor.
         jump = self.find_one('world_jump', frame=frame, threshold=0.75)
-        return bool(jump and (self.bright_control(frame, 'world_terminal') or self.bright_control(frame, 'world_run')))
+        if not jump:
+            return False
+        if self.bright_control(frame, 'world_terminal') or self.bright_control(frame, 'world_run'):
+            return True
+        # Water reflections reduce contrast behind both translucent icons.
+        # Require all three bright anchors together for this weaker match.
+        return (self.engaged_at is not None and jump.confidence >= 0.9
+                and all(self.bright_control(frame, name, threshold=0.75) for name in ('world_terminal', 'world_run')))
 
     def ready(self, frame):
         return self.touch_hud(frame) and self.team(frame) is not None
@@ -384,8 +422,8 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             self.navigate('terminal', 'terminal_close', 'world')
         return self.combat_frame()
 
-    def bright_control(self, frame, name, box=None):
-        control = self.find_one(name, frame=frame, box=box)
+    def bright_control(self, frame, name, box=None, *, threshold=0):
+        control = self.find_one(name, frame=frame, box=box, threshold=threshold)
         if control and np.mean(control.crop_frame(frame).min(axis=2) > 210) > 0.05:
             return control
 
@@ -453,7 +491,18 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         previous = None
         frame = None
         while monotonic() < until:
-            frame = self.combat_frame()
+            if self.engaged_at is None:
+                frame = self.combat_frame()
+            else:
+                # A covered HUD breaks both target and drop evidence. Share
+                # the target-loss window so flashes cannot prolong a fight.
+                frame = self.guarded_frame()
+                if not self.ready(frame):
+                    seen = False
+                    evidence.clear()
+                    echo = previous = None
+                    self.sleep(0.12)
+                    continue
             current, slots = self.team(frame)
             if current != active:
                 raise RuntimeError('Unexpected active character')
@@ -493,9 +542,13 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 return frame, slots
             seen = can_act
             self.sleep(0.12)
-        if frame is not None and self.engaged_at is not None and monotonic() < deadline:
+        if self.engaged_at is not None and monotonic() < deadline:
+            if not self.ready(frame):
+                self.check_settlement(frame)
+                raise RuntimeError('Expected the default combat touch layout')
             if enemy_visible(frame, in_combat=True):
-                raise CombatStop('Unknown', 'Action still locked')
+                locked = switching and switch_locked(frame, active)
+                raise CombatStop('Unknown', 'Action still locked' if locked else 'No stable enemy health bar')
             raise CombatStop('Disengaged', 'Target lost without victory evidence')
 
     def change_character(self, touch, slot, active, expected, deadline, practice):
@@ -573,34 +626,47 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             self.check_settlement(self.last_frame)
             raise RuntimeError('Liberation unconfirmed, stopping without retry')
 
-    def wait_for_skill_feedback(self, active, before, frame, deadline):
+    def wait_for_skill_feedback(self, active, before, frame, deadline, dimmed=None):
         # A cooldown can arrive after the contact ripple has already faded.
         # Keep observing the same cast without extending or repeating the tap.
         start_hp = visible_hp(before)
         start = monotonic()
         until = min(deadline, start + 0.6)
-        disabled = False
-        finisher_locked = False
+        # The whole hit stun can fit inside the initial ripple check.
+        # Validate the saved sample after releasing the finger.
+        disabled = (dimmed is not None and self.ready(dimmed) and self.team(dimmed)[0] == active
+                    and enemy_visible(dimmed, in_combat=True))
+        finisher_locked = disabled and switch_locked(dimmed, active)
+        damaged = disabled and 12 <= visible_hp(dimmed) <= start_hp - 10
+        if disabled:
+            until = min(deadline, start + 2.5)
         recovered = False
         while monotonic() < until:
-            if not self.ready(frame) or self.team(frame)[0] != active:
+            if not self.ready(frame):
+                recovered = False
+                self.sleep(0.08)
+                frame = self.guarded_frame()
+                continue
+            if self.team(frame)[0] != active:
                 break
             if skill_cooldown(frame):
                 return 'confirmed'
-            if not enemy_visible(frame, in_combat=True):
-                break
             # Healing or a hit just before the tap can mask the HP loss.
             # Hiyuki's violet finisher provides an independent lock signal
             # only if it dims with the skill and recovers in the same phase.
-            if active in ('hiyuki', 'suisui') and not icon_lit(frame, SKILL):
+            if not enemy_visible(frame, in_combat=True):
+                recovered = False
+            elif active in ('hiyuki', 'suisui') and not icon_lit(frame, SKILL):
                 disabled = True
+                damaged = damaged or 12 <= visible_hp(frame) <= start_hp - 10
                 finisher_locked = finisher_locked or switch_locked(frame, active)
                 recovered = False
                 until = min(deadline, start + 2.5)
             elif disabled:
-                damaged = 12 <= visible_hp(frame) <= start_hp - 10
+                # A healing tick can partially refill the bar during knockback.
+                lost_hp = 12 <= visible_hp(frame) <= start_hp - (5 if damaged else 10)
                 unlocked = finisher_locked and hiyuki_second_stage(frame) and icon_lit(frame, LIBERATION)
-                ready = (damaged or unlocked) and not switch_locked(frame, active)
+                ready = (lost_hp or unlocked) and not switch_locked(frame, active)
                 if ready and recovered:
                     return 'interrupted'
                 recovered = ready
@@ -642,18 +708,22 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         if not charging and not heavy:
             # Only look for the ring/cooldown here. The HUD can animate away
             # during an attack. action_frame revalidates it before any input.
+            dimmed = None
             for attempt in range(10):
                 if attempt >= 2:
                     self.sleep(0.025)
                     frame = self.next_frame()
                 sample = early if attempt == 0 else frame
-                if sample is not None and sample.shape == (720, 1280, 3) and confirmed(sample):
-                    break
+                if sample is not None and sample.shape == (720, 1280, 3):
+                    if confirmed(sample):
+                        break
+                    if button == SKILL and before is not None and not icon_lit(sample, SKILL):
+                        dimmed = sample
             else:
                 self.check_frame(frame)
                 feedback = 'unconfirmed'
                 if button == SKILL and before is not None and deadline is not None:
-                    feedback = self.wait_for_skill_feedback(active, before, frame, deadline)
+                    feedback = self.wait_for_skill_feedback(active, before, frame, deadline, dimmed)
                 if feedback == 'interrupted':
                     self.log_info(f'{active} skill interrupted, skipping without retry')
                     return
