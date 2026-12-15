@@ -109,7 +109,9 @@ class AndroidDailyTask(AndroidTask):
 
     def ready_chest(self, frame, milestone):
         x = CHESTS[milestone]
-        dot = self.find_one('chest_dot', frame=frame, box=Box(x + 10, 600, 26, 26))
+        # The 40/80 dots render between pixels on the cloud stream. Still
+        # require the separate gold chest before accepting either marker.
+        dot = self.find_one('chest_dot', frame=frame, box=Box(x + 10, 600, 26, 26), threshold=0.80)
         if dot:
             return self.find_one('chest_ready', frame=frame, box=Box(x - 23, 619, 46, 40))
 

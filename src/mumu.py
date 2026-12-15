@@ -11,13 +11,15 @@ from ok.device.DeviceManager import DeviceManager
 
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
+from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 
 ANDROID_TASKS = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask,
-                 AndroidCombatTask, AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask)
+                 AndroidCombatTask, AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask,
+                 AndroidDailyRoutineTask)
 
 
 def daily_config(client='cloud', *, tasks=(AndroidDailyTask,)):

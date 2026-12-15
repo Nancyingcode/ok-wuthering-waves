@@ -2424,3 +2424,48 @@ msgstr "碎蚀云渊 (권갑)"
 
 msgid "玄幽东岳无音区"
 msgstr "玄幽东岳 무음구역"
+
+msgid "Daily routine"
+msgstr "일일 일괄 실행"
+
+msgid "Collect daily, mail and Podcast rewards. Optional combat requires IPC."
+msgstr "일일, 우편 및 선약 방송 보상을 받습니다. 전투에는 IPC가 필요합니다."
+
+msgid "Farm one daily Echo at Wanji"
+msgstr "필요할 때 만기대에서 에코 획득"
+
+msgid "Try once only if activity is below 100 and the Echo task shows 0/1."
+msgstr "활약도가 100 미만이고 에코 임무가 0/1일 때만 한 번 도전합니다."
+
+msgid "Close cloud game on completion"
+msgstr "모두 완료하면 클라우드 게임 종료"
+
+msgid "Current step"
+msgstr "현재 단계"
+
+msgid "Daily Waveplate progress"
+msgstr "일일 결정 웨이브 플레이트 진행도"
+
+msgid "Daily Echo progress"
+msgstr "일일 에코 진행도"
+
+msgid "Daily activity incomplete"
+msgstr "일일 활약도 미달"
+
+msgid "Schedule daily routine once"
+msgstr "일일 일괄 실행 1회 예약"
+
+msgid "Select a future time."
+msgstr "현재 이후의 시간을 선택하세요."
+
+msgid "Daily routine skipped. Busy or scheduled time missed."
+msgstr "실행 중이거나 예약 시간이 지나 일일 일괄 실행을 건너뛰었습니다."
+
+msgid "Daily rewards unconfirmed"
+msgstr "일일 보상 확인 실패"
+
+msgid "Invalid daily routine settings"
+msgstr "일일 일괄 실행 설정 오류"
+
+msgid "Invalid material selection"
+msgstr "재료 선택 오류"

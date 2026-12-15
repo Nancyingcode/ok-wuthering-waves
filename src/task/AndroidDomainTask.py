@@ -26,6 +26,10 @@ TARGETS = {
 }
 
 
+def single_cost(category):
+    return 60 if category == TACET else 40
+
+
 def claim_cost(current, budget, once, double):
     available = min(current, budget)
     if available < once:
@@ -344,17 +348,19 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                     self.info_set('End reason', 'not enough stamina')
                 return
 
-    def run(self):
+    def run(self, *, settings=None):
+        if settings is None:
+            settings = self.config
         self.report = self.last_frame = self.engaged_at = None
         self.info_clear()
         self.info_set('Waveplates used', 0)
         try:
-            budget = self.config.get('Waveplate budget', 0)
-            double = self.config.get('Double claim', True)
+            budget = settings.get('Waveplate budget', 0)
+            double = settings.get('Double claim', True)
             if type(budget) is not int or not 0 <= budget <= 480 or type(double) is not bool:
                 raise ValueError('Invalid Waveplate settings')
-            self.category, self.title = TARGETS[self.config.get('Material Selection', 'Shell Credit')]
-            self.once = 60 if self.category == TACET else 40
+            self.category, self.title = TARGETS[settings.get('Material Selection', 'Shell Credit')]
+            self.once = single_cost(self.category)
             touch = MuMuTouch(self.executor)
             current = self.open_materials()
             if not claim_cost(current, budget, self.once, double):

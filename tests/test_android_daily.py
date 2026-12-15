@@ -12,6 +12,7 @@ from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 from src.mumu import ANDROID_TASKS, daily_config
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
+from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
@@ -59,7 +60,7 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertNotIn('windows', config)
         self.assertFalse(config.get('trigger_tasks'))
         tasks = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask, AndroidCombatTask,
-                 AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask)
+                 AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask, AndroidDailyRoutineTask)
         self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
         claim = self.make_task(AndroidDailyClaimTask)
@@ -185,6 +186,19 @@ class TestAndroidDaily(unittest.TestCase):
                                         chests={level: 'locked' for level in CHESTS}))
         frame[600:635, 243:332] = 0
         self.assertIsNone(self.task.activity(frame))
+
+    def test_cloud_all_five_chests_ready_and_missing_marker(self):
+        frame = screenshot('daily_all_ready.png')
+        progress = self.task.progress(frame)
+        self.assertEqual(progress['activity'], 140)
+        self.assertEqual(progress['chests'], dict.fromkeys(CHESTS, 'ready'))
+        frame[600:626, 683:709] = 0
+        self.assertIsNone(self.task.ready_chest(frame, 40))
+
+    def test_echo_counter_requires_its_own_task_title(self):
+        task = self.make_task(AndroidDailyRoutineTask)
+        self.assertEqual(task.echo_progress(screenshot('cloud_scrolled.png')), 1)
+        self.assertIsNone(task.echo_progress(screenshot('daily.png')))
 
     def test_read_error_is_not_zero(self):
         for texts in ([], ['0/1'], ['180'], ['181/180'], ['1/180', '10/180']):

@@ -2469,3 +2469,48 @@ msgstr "碎蚀云渊"
 
 msgid "玄幽东岳无音区"
 msgstr "玄幽东岳无音区"
+
+msgid "Daily routine"
+msgstr "每日一条龙"
+
+msgid "Collect daily, mail and Podcast rewards. Optional combat requires IPC."
+msgstr "领取每日、邮件和先约电台奖励。可选战斗需要 IPC。"
+
+msgid "Farm one daily Echo at Wanji"
+msgstr "按需去万机台获取声骸"
+
+msgid "Try once only if activity is below 100 and the Echo task shows 0/1."
+msgstr "仅在活跃度不足 100 且声骸任务为 0/1 时尝试一次。"
+
+msgid "Close cloud game on completion"
+msgstr "全部完成后关闭云鸣潮"
+
+msgid "Current step"
+msgstr "当前步骤"
+
+msgid "Daily Waveplate progress"
+msgstr "每日波片进度"
+
+msgid "Daily Echo progress"
+msgstr "每日声骸进度"
+
+msgid "Daily activity incomplete"
+msgstr "每日活跃度未满"
+
+msgid "Schedule daily routine once"
+msgstr "预约一次每日一条龙"
+
+msgid "Select a future time."
+msgstr "请选择未来的时间。"
+
+msgid "Daily routine skipped. Busy or scheduled time missed."
+msgstr "任务忙或已错过预约时间，已跳过每日一条龙。"
+
+msgid "Daily rewards unconfirmed"
+msgstr "无法确认每日奖励状态"
+
+msgid "Invalid daily routine settings"
+msgstr "每日一条龙设置无效"
+
+msgid "Invalid material selection"
+msgstr "材料选择无效"

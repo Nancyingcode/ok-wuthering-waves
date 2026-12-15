@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtCore import QCoreApplication, QDateTime, QEvent
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from ok import Config
@@ -17,6 +17,7 @@ from ok.util.handler import ExitEvent
 from src.globals import Globals
 from src.gui.PlatformSwitch import connect_mumu
 from src.mumu import ANDROID_TASKS, MuMuDeviceManager
+from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 
 
 class TestPlatformSwitch(unittest.TestCase):
@@ -88,7 +89,13 @@ class TestPlatformSwitch(unittest.TestCase):
         self.assertEqual([type(task) for task in self.executor.onetime_tasks], list(ANDROID_TASKS))
         self.assertFalse(self.executor.trigger_tasks)
         self.assertIsNot(self.executor.feature_set, self.features)
-        combat = self.executor.onetime_tasks[-1]
+        routine = self.executor.onetime_tasks[-1]
+        self.assertIsInstance(routine, AndroidDailyRoutineTask)
+        self.assertEqual(routine.config['Waveplate budget'], 0)
+        self.assertFalse(self.switch.schedule.isHidden())
+        self.switch.schedule.setChecked(True)
+        self.assertTrue(self.switch.timer.isActive())
+        combat = self.executor.onetime_tasks[5]
         combat.config['Practice one rotation'] = True
         folder = Path(self.folder) / 'android/mumu-4/configs'
         self.assertEqual(Path(combat.config.config_file).parent, folder)
@@ -98,6 +105,8 @@ class TestPlatformSwitch(unittest.TestCase):
             verify.assert_called_once_with('com.kuro.cloudgame')
 
         self.switch.mode.setCurrentIndex(0)
+        self.assertFalse(self.switch.timer.isActive())
+        self.assertTrue(self.switch.schedule.isHidden())
         self.error.assert_not_called()
         self.assertIsNone(android.capture_method)
         self.assertTrue(self.pc_page.isEnabled())
@@ -107,6 +116,26 @@ class TestPlatformSwitch(unittest.TestCase):
         self.assertIs(self.executor.trigger_tasks, self.triggers)
         self.assertTrue(self.triggers[0].enabled)
         self.assertEqual(self.events.task_list_updated.emit.call_count, 2)
+
+    def test_schedule_starts_once_and_never_queues_or_catches_up(self):
+        switch = self.switch
+        switch.pc = Mock()
+        start = self.og.app.start_controller.start
+        routine = self.executor.get_task_by_class.return_value
+        with patch('src.gui.PlatformSwitch.InfoBar.warning') as warning:
+            for busy, seconds_late in [(True, 1), (False, 65), (False, 1)]:
+                self.tasks[0].enabled = busy
+                switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(120))
+                switch.schedule.setChecked(True)
+                switch.start_scheduled()
+                start.assert_not_called()
+                switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(-seconds_late))
+                switch.start_scheduled()
+                switch.start_scheduled()
+                self.assertFalse(switch.timer.isActive())
+            self.assertEqual(warning.call_count, 2)
+        self.executor.get_task_by_class.assert_called_once_with(AndroidDailyRoutineTask)
+        start.assert_called_once_with(routine)
 
     def test_refuse_to_switch_while_busy(self):
         for name, value in [('paused', False), ('current_task', self.tasks[0]), ('exclusive_owner', 'MCP')]:

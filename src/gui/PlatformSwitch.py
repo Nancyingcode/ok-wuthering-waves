@@ -4,9 +4,9 @@ from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QSignalBlocker, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, ComboBox, FluentIcon, InfoBar, SpinBox, ToolButton
+from PySide6.QtCore import QDateTime, QSignalBlocker, QTimer, Signal
+from PySide6.QtWidgets import QDateTimeEdit, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
+from qfluentwidgets import BodyLabel, CheckBox, ComboBox, FluentIcon, InfoBar, SpinBox, ToolButton
 
 from ok import Config, og
 from ok.core.events import communicate
@@ -14,6 +14,7 @@ from ok.device.DeviceManager import DeviceManager
 from ok.feature.FeatureSet import FeatureSet
 from ok.ui.qt.widget.Card import Card
 from src.mumu import ANDROID_TASKS, MuMuDeviceManager, daily_config, installed_manager
+from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 
 
 @dataclass
@@ -69,7 +70,9 @@ class PlatformSwitch(QWidget):
         self.browse = ToolButton(FluentIcon.FOLDER)
         self.browse.setToolTip(self.settings['manager'] or 'MuMuManager.exe')
         self.status = BodyLabel()
-        row = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
+        row = QHBoxLayout()
+        layout.addLayout(row)
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(BodyLabel(og.app.tr('Platform')))
         row.addWidget(self.mode)
@@ -79,11 +82,52 @@ class PlatformSwitch(QWidget):
         row.addWidget(self.browse)
         row.addWidget(self.status)
         row.addStretch()
+        # The Windows scheduler relaunches in PC mode. Bind this one-shot
+        # appointment to the live MuMu session instead of a numeric task index.
+        self.schedule = CheckBox(og.app.tr('Schedule daily routine once'))
+        self.start_at = QDateTimeEdit()
+        self.start_at.setDisplayFormat('yyyy-MM-dd HH:mm')
+        self.schedule.hide()
+        self.start_at.hide()
+        schedule_row = QHBoxLayout()
+        schedule_row.addWidget(self.schedule)
+        schedule_row.addWidget(self.start_at)
+        schedule_row.addStretch()
+        layout.addLayout(schedule_row)
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.start_scheduled)
+        self.schedule.toggled.connect(self.toggle_schedule)
         window.start_tab.vBoxLayout.insertWidget(1, Card(None, self))
         self.browse.clicked.connect(self.choose_manager)
         self.mode.currentIndexChanged.connect(self.switch)
         self.connected.connect(self.finish_connection)
         og.app.app.aboutToQuit.connect(self.close_inactive_pc)
+
+    def toggle_schedule(self, enabled):
+        if enabled and self.start_at.dateTime() <= QDateTime.currentDateTime():
+            self.schedule.setChecked(False)
+            InfoBar.error('', og.app.tr('Select a future time.'), parent=self.main)
+            return
+        self.start_at.setEnabled(not enabled)
+        if enabled:
+            self.timer.start()
+        else:
+            self.timer.stop()
+
+    def start_scheduled(self):
+        now = QDateTime.currentDateTime()
+        due = self.start_at.dateTime()
+        if not self.schedule.isChecked() or now < due:
+            return
+        self.schedule.setChecked(False)
+        missed = due.secsTo(now) >= 60
+        if self.pc is None or self.tasks_busy() or missed:
+            InfoBar.warning('', og.app.tr('Daily routine skipped. Busy or scheduled time missed.'), parent=self.main)
+            return
+        task = og.executor.get_task_by_class(AndroidDailyRoutineTask)
+        if task is not None:
+            og.app.start_controller.start(task)
 
     def choose_manager(self):
         path, _ = QFileDialog.getOpenFileName(self, 'MuMuManager.exe', self.settings['manager'],
@@ -92,15 +136,19 @@ class PlatformSwitch(QWidget):
             self.settings['manager'] = path
             self.browse.setToolTip(path)
 
-    def check_idle(self):
+    @staticmethod
+    def tasks_busy():
         executor = og.executor
         job = executor.current_job
+        return (og.app.start_controller.starting or executor.current_task is not None
+                or any(task.enabled for task in executor.onetime_tasks) or executor.exclusive_owner is not None
+                or (job is not None and not job.future.done()))
+
+    def check_idle(self):
         handler = og.device_manager.handler
-        capture_busy = (not executor.paused or og.app.start_controller.starting or handler.executing is not None
+        capture_busy = (not og.executor.paused or handler.executing is not None
                         or handler.task_queue or not self.main.start_tab.start_card.capture_button.isEnabled())
-        tasks_busy = (executor.current_task is not None or any(task.enabled for task in executor.onetime_tasks)
-                      or executor.exclusive_owner is not None or (job is not None and not job.future.done()))
-        if capture_busy or tasks_busy:
+        if capture_busy or self.tasks_busy():
             raise RuntimeError(og.app.tr('Stop tasks and pause capture before switching platforms.'))
 
     def sync_mode(self):
@@ -181,6 +229,12 @@ class PlatformSwitch(QWidget):
 
     def refresh(self):
         is_pc = self.pc is None
+        self.schedule.setChecked(False)
+        self.schedule.setVisible(not is_pc)
+        self.start_at.setVisible(not is_pc)
+        if not is_pc:
+            now = QDateTime.currentDateTime()
+            self.start_at.setDateTime(now.addSecs(300 - now.time().second()))
         self.sync_mode()
         self.status.clear()
         self.setEnabled(True)

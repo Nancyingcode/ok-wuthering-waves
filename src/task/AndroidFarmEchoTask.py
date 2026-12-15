@@ -221,14 +221,15 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
             self.sleep(0.25)
         raise CombatStop('Unknown', 'Cannot confirm retreat')
 
-    def run(self):
+    def run(self, *, count=None):
         self.report = self.last_frame = None
         self.info_clear()
         for key in ('Boss defeats', 'Echoes absorbed', 'No Echo found', 'Failed attempts'):
             self.info_set(key, 0)
         outcome, reason = 'Unknown', 'Combat interrupted'
         try:
-            count = self.config.get('Repeat Farm Count', 1)
+            if count is None:
+                count = self.config.get('Repeat Farm Count', 1)
             if type(count) is not int or not 1 <= count <= 20:
                 raise ValueError('Repeat Farm Count must be between 1 and 20')
             self.farm(MuMuTouch(self.executor), count)
