@@ -9,7 +9,7 @@ from ok.feature.FeatureSet import FeatureSet
 
 from src.mumu import daily_config
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidAutoCombatTask import (ATTACK, ECHO, LIBERATION, AndroidAutoCombatTask, boss_visible,
+from src.task.AndroidAutoCombatTask import (ATTACK, ECHO, LIBERATION, AndroidAutoCombatTask, CombatStop, boss_visible,
                                            enemy_visible, hiyuki_heavy_ready, hiyuki_second_stage, liberation_ready,
                                            lucilla_transformed, touch_pulse)
 from src.task.AndroidCombatTask import SKILL, AndroidCombatTask, portraits, return_slot, skill_cooldown
@@ -216,6 +216,215 @@ class TestAndroidAutoCombat(AndroidCombatCase):
                     missing_edge[y, 480:830] = 0
                     self.assertFalse(boss_visible(missing_edge))
 
+    def test_short_normal_bar_needs_level_and_gauge_after_engagement(self):
+        frame = self.replay('hit', 798, 81)
+        frame[107:119, 845:1061] = 25
+        self.assertFalse(enemy_visible(frame))
+        self.assertTrue(enemy_visible(frame, in_combat=True))
+        for region in (slice(81, 106), slice(119, 129)):
+            incomplete = frame.copy()
+            incomplete[region, 798:1061] = 0
+            self.assertFalse(enemy_visible(incomplete, in_combat=True))
+        self.assertFalse(enemy_visible(self.replay('foliage', 689, 0), in_combat=True))
+
+    def test_small_enemy_sliver_requires_level_and_both_track_edges(self):
+        for name in ('small_bar1', 'small_bar2'):
+            frame = self.replay(name, 800, 180)
+            self.assertFalse(enemy_visible(frame))
+            self.assertTrue(enemy_visible(frame, in_combat=True))
+            for rows in (slice(180, 200), slice(200, 203), slice(207, 211)):
+                occluded = frame.copy()
+                occluded[rows, 800:906] = 0
+                self.assertFalse(enemy_visible(occluded, in_combat=True))
+
+    def test_controller_navigation_requires_safe_world_and_settings(self):
+        pad = screenshot('world_pad.png')
+        self.task.wait_page = Mock(side_effect=['terminal', 'world'])
+        self.task.click_box = Mock()
+        settings = screenshot('pad_settings.png')
+        self.task.next_frame.side_effect = [pad, pad, screenshot('terminal_pad.png'), settings, self.world]
+        self.assertIs(self.task.prepare_touch(), self.world)
+        targets = [c.args[0].name for c in self.task.click_box.call_args_list]
+        self.assertEqual(targets, ['world_pad_menu', 'pad_settings_gear', 'exit_controller'])
+        self.task.click_box.reset_mock()
+        for blocked in (self.replay('boss', 442, 35, pad), pad // 2, self.world):
+            self.task.next_frame.side_effect = [pad, blocked]
+            with self.assertRaises(RuntimeError):
+                self.task.prepare_touch()
+        self.task.click_box.assert_not_called()
+
+    def test_combat_stop_evidence_without_input(self):
+        self.task.screenshot = Mock()
+        self.task.click = Mock()
+        for frame, outcome in ((screenshot('disconnected.png'), 'Disconnected'),
+                               (screenshot('cloud_error.png'), 'Disconnected'),
+                               (screenshot('unconscious.png'), 'Death'),
+                               (self.replay('active_low', 524, 672), 'Low HP'),
+                               (self.replay('low_hp', 1110, 145), 'Low HP')):
+            self.task.next_frame.return_value = frame
+            report = self.task.run()
+            self.assertEqual(report['Combat result'], outcome)
+            self.assertEqual(report['Combat time (s)'], 0)
+            self.assertIs(self.task.screenshot.call_args.kwargs['frame'], frame)
+        self.task.click.assert_not_called()
+        self.down.assert_not_called()
+
+    def test_recovery_only_travels_to_confirmed_nexus_once(self):
+        self.task.config['Recover at beacon'] = True
+        self.task.click = Mock()
+        self.task.click_box = Mock()
+        low = self.replay('low_hp', 1110, 145)
+        healed = self.world.copy()
+        healed[677:684, 537:735] = 255
+        self.task.next_frame.side_effect = [low] * 3 + [screenshot('combat_map.png'), screenshot('nexus.png'),
+                                                        self.world, healed]
+        report = self.task.run()
+        self.assertEqual(report['Combat result'], 'Low HP')
+        self.assertEqual(report['Beacon recovery'], 'Confirmed')
+        self.assertEqual([c.args[0].name for c in self.task.click_box.call_args_list], ['map_nexus', 'fast_travel'])
+        self.down.assert_not_called()
+
+        wrong = screenshot('nexus.png')
+        wrong[:100] = 0
+        self.task.click_box.reset_mock()
+        self.task.next_frame.side_effect = [low] * 3 + [screenshot('combat_map.png'), wrong]
+        with self.assertRaisesRegex(RuntimeError, 'Nexus'):
+            self.task.run()
+        self.assertEqual(self.task.report['Beacon recovery'], 'Unconfirmed')
+        self.task.click_box.assert_called_once()
+
+    def test_zero_hp_precedes_red_bar_animation_and_forced_switch(self):
+        for i in range(1, 4):
+            zero = self.replay(f'zero{i}', 524, 672)
+            self.task.next_frame.side_effect = [zero, zero]
+            self.assertEqual(self.task.run()['Combat result'], 'Death')
+            nonzero = zero.copy()
+            nonzero[676:685, 605:607] = 255
+            self.assertEqual(self.task.health_warning(nonzero)[0], 'Low HP')
+        self.down.assert_not_called()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_victory_requires_new_repeated_evidence_after_engagement(self, hold):
+        evidence = screenshot('combat_result.png')
+        for region, reason in ((slice(270, 350), 'Echo appeared'), (slice(380, 470), 'Boss reward appeared')):
+            start = self.replay('boss', 442, 35) if reason == 'Boss reward appeared' else self.replay('hit', 798, 81)
+            end = self.suisui.copy()
+            end[region, :1000] = evidence[region, :1000]
+            stale = start.copy()
+            stale[region, :1000] = evidence[region, :1000]
+            for initial, samples, expected in ((start, [end, end], 'Victory'), (stale, [end, end], 'Disengaged'),
+                                               (start, [end], 'Disengaged')):
+                self.down.reset_mock()
+                self.clock.side_effect = count(step=0.1)
+                self.task.next_frame.side_effect = [initial] * 3 + [self.suisui] + samples + [self.suisui] * 40
+                report = self.task.run()
+                self.assertEqual(report['Combat result'], expected)
+                self.assertGreater(report['Combat time (s)'], 0)
+                if expected == 'Victory':
+                    self.assertEqual(report['End reason'], reason)
+                self.down.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_kill_during_switch_observes_result_without_repress(self, hold):
+        start = self.replay('boss', 442, 35)
+        end = self.replay('covered_reward', 816, 260)
+        self.task.next_frame.side_effect = [start] * 3 + [self.world] * 6 + [end, end]
+        result = self.task.run()
+        self.assertEqual(result['Combat result'], 'Victory')
+        self.assertEqual(result['Confirmed switches'], 0)
+        self.down.assert_called_once_with(42, 0, 1, 1173, 278)
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_disconnect_while_switching_never_retries(self, hold):
+        start = self.replay('boss', 442, 35)
+        self.task.next_frame.side_effect = [start] * 3 + [screenshot('disconnected.png')]
+        self.assertEqual(self.task.run()['Combat result'], 'Disconnected')
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    def test_victory_banner_requires_exact_title_and_prior_combat(self):
+        self.task.ocr = Mock(return_value=[SimpleNamespace(name='挑战成功')])
+        blocked = self.world // 2
+        self.assertFalse(self.task.victory_banner(blocked))
+        self.task.engaged_at = 1
+        self.assertTrue(self.task.victory_banner(blocked))
+        self.assertFalse(self.task.victory_banner(self.replay('boss', 442, 35)))
+        self.task.ocr.return_value = [SimpleNamespace(name='击败万匣牢·朽躯')]
+        self.assertFalse(self.task.victory_banner(blocked))
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_slow_motion_during_switch_waits_for_two_result_titles(self, hold):
+        start = self.replay('boss', 442, 35)
+        blocked = self.world // 2
+        title = [SimpleNamespace(name='挑战成功')]
+        self.task.ocr = Mock(side_effect=[[], title, [], title, title])
+        self.task.next_frame.side_effect = [start] * 3 + [blocked] * 7 + [self.world] + [blocked] * 3
+        result = self.task.run()
+        self.assertEqual(result['End reason'], 'Victory banner')
+        self.assertEqual(self.task.ocr.call_count, 5)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    def test_old_echo_does_not_prove_boss_victory(self):
+        self.task.boss_fight = True
+        old_echo = screenshot('combat_result.png')
+        old_echo[380:470] = 0
+        self.assertFalse(self.task.drops(old_echo))
+
+    def test_absorb_panel_still_requires_a_chest_behind_it(self):
+        self.task.boss_fight = True
+        end = self.replay('covered_reward', 816, 260)
+        original = end.copy()
+        self.assertEqual(self.task.drops(end), {'Boss reward appeared'})
+        self.assertTrue((end == original).all())
+        end[275:307, 945:976] = 50
+        self.assertFalse(self.task.drops(end))
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_offscreen_reward_requires_low_boss_objective_and_new_stable_echo(self, hold):
+        start = self.replay('boss', 442, 35)
+        low = self.replay('boss_sliver', 442, 35, self.suisui)
+        objective = self.replay('objective', 30, 299, low)
+        previous = self.replay('echo1', 444, 251, objective)
+        end = [self.replay(f'echo{i}', 444, 251, self.suisui) for i in range(1, 4)]
+        for before, frames, expected in ((objective, end, 'Victory'), (low, end, 'Disengaged'),
+                                         (previous, end, 'Disengaged'), (objective, end[:2], 'Disengaged')):
+            self.clock.side_effect = count(step=0.1)
+            self.task.next_frame.side_effect = [start] * 3 + [self.suisui, before] + frames + [self.suisui] * 35
+            self.assertEqual(self.task.run()['Combat result'], expected)
+
+    def test_occlusion_does_not_prove_death_or_victory(self):
+        self.task.next_frame.return_value = self.world // 2
+        self.task.screenshot = Mock()
+        with self.assertRaisesRegex(RuntimeError, 'layout'):
+            self.task.run()
+        self.assertEqual(self.task.report['Combat result'], 'Unknown')
+        self.task.screenshot.assert_called_once()
+        self.down.assert_not_called()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_low_health_during_switch_prevents_retry(self, hold):
+        start = self.replay('boss', 442, 35)
+        low = self.replay('low_hp', 1110, 145, start)
+        self.task.next_frame.side_effect = [start] * 3 + [low, low]
+        self.assertEqual(self.task.run()['Combat result'], 'Low HP')
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_unconfirmed_combo_ends_without_counting_or_replaying(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        self.capture.get_frame.return_value = enemy
+        self.task.next_frame.return_value = enemy
+        self.task.info_set('Confirmed combat inputs', 1)
+        result = self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', before=enemy,
+                                      deadline=90, in_combo=True)
+        self.assertIs(result, False)
+        self.assertEqual(self.task.info['Confirmed combat inputs'], 1)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
     def test_boss_sliver_keeps_combat_until_the_bar_disappears(self):
         low = self.replay('boss_sliver', 442, 35)
         self.task.next_frame.side_effect = [self.world, low, low] + [self.world] * 50
@@ -243,8 +452,7 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         down = self.replay('defeated', 1110, 145)
         self.assertIsNone(self.task.team(down))
         self.task.next_frame.return_value = down
-        with self.assertRaisesRegex(RuntimeError, 'layout'):
-            self.task.run()
+        self.assertEqual(self.task.run()['Combat result'], 'Death')
         self.down.assert_not_called()
 
     def test_combat_button_states(self):
@@ -294,6 +502,31 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.assertEqual(self.down.call_count, self.up.call_count)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_waits_for_charge_prompt_to_clear_without_repeating(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        prompt = self.replay('heavy', 941, 489, enemy)
+        for frames, expected in (([prompt, prompt, enemy], None), ([prompt] * 20, False)):
+            self.down.reset_mock()
+            self.up.reset_mock()
+            self.task.next_frame.side_effect = frames
+            result = self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', heavy=True, deadline=90)
+            self.assertIs(result, expected)
+            self.down.assert_called_once_with(42, 0, 1, *ATTACK)
+            self.up.assert_called_once()
+            self.assertGreaterEqual(self.task.next_frame.call_count, 3)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_disconnection_during_charge_releases_and_keeps_dialog(self, hold):
+        dialog = screenshot('disconnected.png')
+        self.capture.get_frame.return_value = dialog
+        with self.assertRaises(CombatStop) as stopped:
+            self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', heavy=True, deadline=90)
+        self.assertEqual(stopped.exception.outcome, 'Disconnected')
+        self.assertIs(self.task.last_frame, dialog)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_lucilla_checks_blade_between_heavy_attacks(self, hold):
         pistol = self.replay('boss', 442, 35, self.lucilla)
         blade = self.replay('transformed', 985, 525, pistol)
@@ -317,7 +550,9 @@ class TestAndroidAutoCombat(AndroidCombatCase):
 
     def test_no_input_for_idle_or_single_enemy_frame(self):
         self.task.next_frame.side_effect = [self.world, self.with_enemy(self.world)] + [self.world] * 100
-        self.assertEqual(self.task.run()['Confirmed switches'], 0)
+        report = self.task.run()
+        self.assertEqual(report['Confirmed switches'], 0)
+        self.assertEqual(report['Combat result'], 'No encounter')
         self.down.assert_not_called()
 
     def test_blocked_or_wrong_team_clears_state(self):
@@ -353,6 +588,17 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         with self.assertRaisesRegex(RuntimeError, 'switch unconfirmed'):
             self.task.change_character(MuMuTouch(self.executor), 1, 'hiyuki', 'suisui', 90, False)
         self.down.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_fresh_hit_resets_retry_window_with_lit_controls(self, hold):
+        enemy = self.replay('boss', 442, 35, self.suisui)
+        enemy[677:684, 537:705] = 255
+        hit = enemy.copy()
+        hit[677:684, 688:705] = 0
+        self.task.next_frame.side_effect = [enemy] * 4 + [hit] * 3 + [self.lucilla]
+        self.task.change_character(MuMuTouch(self.executor), 0, 'suisui', 'lucilla', 90, False)
+        self.down.assert_called_once()
+        self.assertEqual(self.task.info['Confirmed switches'], 1)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hiyuki_waits_out_hit_before_switch_and_retry(self, hold):
@@ -403,6 +649,20 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.assertEqual(self.task.info['Confirmed combat inputs'], 1)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_suisui_knockback_waits_for_control_without_replaying_skill(self, hold):
+        enemy = self.replay('boss', 442, 35, self.suisui)
+        before = self.replay('suisui_before', 533, 600, enemy)
+        hit = self.replay('suisui_hit', 533, 600, enemy)
+        recovered = hit.copy()
+        recovered[600:675, 874:950] = before[600:675, 874:950]
+        self.capture.get_frame.return_value = hit
+        self.task.next_frame.side_effect = [hit] * 14 + [recovered, recovered]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'suisui', before=before, deadline=90)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hit_interrupts_hiyuki_skill_without_replaying_or_counting(self, hold):
         enemy = self.replay('boss', 442, 35)
         before, hit, recovered = [self.replay('hiyuki_' + name, 533, 570, enemy)
@@ -414,6 +674,23 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.up.assert_called_once()
         self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
         self.assertEqual(self.task.next_frame.call_count, 11)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_hiyuki_skill_and_finisher_must_both_recover_after_lock(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        before = self.replay('hiyuki_before', 533, 570, enemy)
+        hit = self.replay('hiyuki_hit', 533, 570, enemy)
+        hit[677:684] = before[677:684]
+        locked = self.replay('switch_locked', 780, 525, hit)
+        partial = self.replay('switch_locked', 780, 525, before)
+        restored = self.replay('switch_recovered', 780, 525, before)
+        self.capture.get_frame.return_value = locked
+        self.task.next_frame.side_effect = [locked] * 8 + [partial, partial, restored, restored]
+        self.task.use_button(MuMuTouch(self.executor), SKILL, 'hiyuki', before=before, deadline=90)
+        self.assertEqual(self.task.next_frame.call_count, 12)
+        self.down.assert_called_once_with(42, 0, 1, *SKILL)
+        self.up.assert_called_once()
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hiyuki_unconfirmed_skill_requires_damage_and_recovery(self, hold):
@@ -495,9 +772,10 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         start = self.with_enemy(self.world)
         engaged = self.with_enemy(self.suisui)
         self.task.next_frame.side_effect = [
-            start, start, start, self.suisui, self.suisui, engaged, engaged, *([self.suisui] * 20),
+            start, start, start, self.suisui, self.suisui, engaged, engaged, *([self.suisui] * 35),
         ]
         result = self.task.run()
+        self.assertEqual(result['Combat result'], 'Disengaged')
         self.assertEqual(result['Completed rotations'], 0)
         self.assertEqual(self.down.call_args_list, [call(42, 0, 1, 1173, 278), call(42, 0, 1, *SKILL)])
 
@@ -516,6 +794,7 @@ class TestAndroidAutoCombat(AndroidCombatCase):
 
         self.down.side_effect = tap
         result = self.task.run()
+        self.assertEqual(result['Combat result'], 'Timeout')
         self.assertEqual(switches, [278, 186, 186] * 2)
         self.assertEqual(result['Completed rotations'], 1)
         self.assertEqual(result['Confirmed combat inputs'], 24)

@@ -2238,3 +2238,90 @@ msgstr "Inicia la instancia de MuMu seleccionada y verifica la ruta de MuMuManag
 
 msgid "Confirmed liberations"
 msgstr "Liberaciones confirmadas"
+
+msgid "Recover at beacon"
+msgstr "Recuperarse en la baliza"
+
+msgid "On low HP or defeat, travel once to a visible Resonance Nexus and stop."
+msgstr "Con poca vida o tras una derrota, intenta viajar una vez a un nexo de resonancia visible y se detiene."
+
+msgid "Combat result"
+msgstr "Resultado del combate"
+
+msgid "End reason"
+msgstr "Motivo de finalización"
+
+msgid "Combat time (s)"
+msgstr "Duración del combate (s)"
+
+msgid "Beacon recovery"
+msgstr "Recuperación en la baliza"
+
+msgid "No encounter"
+msgstr "Sin encuentro"
+
+msgid "Disengaged"
+msgstr "Combate interrumpido"
+
+msgid "Timeout"
+msgstr "Tiempo agotado"
+
+msgid "Disconnected"
+msgstr "Desconexión"
+
+msgid "Death"
+msgstr "Caída en combate"
+
+msgid "Low HP"
+msgstr "Protección por vida baja"
+
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgid "Victory"
+msgstr "Victoria"
+
+msgid "Practice complete"
+msgstr "Práctica completada"
+
+msgid "Confirmed"
+msgstr "Confirmado"
+
+msgid "Unconfirmed"
+msgstr "Sin confirmar"
+
+msgid "Red health bar"
+msgstr "Barra de vida roja"
+
+msgid "Empty reserve HP on touch layout"
+msgstr "Aliado en reserva sin vida"
+
+msgid "Unconscious"
+msgstr "Inconsciente"
+
+msgid "Connection error dialog"
+msgstr "Aviso de error de conexión"
+
+msgid "Victory banner"
+msgstr "Aviso de victoria"
+
+msgid "Echo appeared"
+msgstr "Apareció un Eco"
+
+msgid "Boss reward appeared"
+msgstr "Apareció el marcador de recompensa del jefe"
+
+msgid "Target lost without victory evidence"
+msgstr "Objetivo perdido sin confirmar la victoria"
+
+msgid "No stable enemy health bar"
+msgstr "No se confirmó la barra de vida enemiga"
+
+msgid "Action still locked"
+msgstr "Acción bloqueada"
+
+msgid "Transformation timed out"
+msgstr "Se agotó el tiempo de transformación"
+
+msgid "Combat time limit"
+msgstr "Límite de tiempo de combate"

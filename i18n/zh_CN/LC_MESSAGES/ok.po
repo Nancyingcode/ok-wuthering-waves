@@ -2301,3 +2301,90 @@ msgstr "请启动所选 MuMu 实例，并检查 MuMuManager.exe 的路径。"
 
 msgid "Confirmed liberations"
 msgstr "已确认共鸣解放次数"
+
+msgid "Recover at beacon"
+msgstr "信标恢复"
+
+msgid "On low HP or defeat, travel once to a visible Resonance Nexus and stop."
+msgstr "血量过低或阵亡时，尝试传送至地图上可见的中枢信标一次，随后停止。"
+
+msgid "Combat result"
+msgstr "战斗结果"
+
+msgid "End reason"
+msgstr "结束原因"
+
+msgid "Combat time (s)"
+msgstr "战斗耗时（秒）"
+
+msgid "Beacon recovery"
+msgstr "信标恢复结果"
+
+msgid "No encounter"
+msgstr "未遇敌"
+
+msgid "Disengaged"
+msgstr "脱战"
+
+msgid "Timeout"
+msgstr "超时"
+
+msgid "Disconnected"
+msgstr "断线"
+
+msgid "Death"
+msgstr "阵亡"
+
+msgid "Low HP"
+msgstr "低血量保护"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Victory"
+msgstr "击败"
+
+msgid "Practice complete"
+msgstr "演练完成"
+
+msgid "Confirmed"
+msgstr "已确认"
+
+msgid "Unconfirmed"
+msgstr "未确认"
+
+msgid "Red health bar"
+msgstr "血条变红"
+
+msgid "Empty reserve HP on touch layout"
+msgstr "候补角色血条已空"
+
+msgid "Unconscious"
+msgstr "失去意识"
+
+msgid "Connection error dialog"
+msgstr "网络连接异常弹窗"
+
+msgid "Victory banner"
+msgstr "出现胜利提示"
+
+msgid "Echo appeared"
+msgstr "出现声骸"
+
+msgid "Boss reward appeared"
+msgstr "出现首领奖励标记"
+
+msgid "Target lost without victory evidence"
+msgstr "目标消失，未确认击败"
+
+msgid "No stable enemy health bar"
+msgstr "未连续检测到敌方血条"
+
+msgid "Action still locked"
+msgstr "角色仍无法行动"
+
+msgid "Transformation timed out"
+msgstr "变身等待超时"
+
+msgid "Combat time limit"
+msgstr "达到战斗时限"
