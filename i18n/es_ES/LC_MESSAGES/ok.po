@@ -2325,3 +2325,51 @@ msgstr "Se agotó el tiempo de transformación"
 
 msgid "Combat time limit"
 msgstr "Límite de tiempo de combate"
+
+msgid "Farm Echo at Wanji"
+msgstr "Obtener Ecos en Wanji"
+
+msgid "Hiyuki, Lucilla and Suisui. Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "Usa a Hiyuki, Lucilla y Suisui. Inicia en el mundo abierto con IPC. Solo absorbe Ecos gratuitos, sin gastar Cristales de Ondas."
+
+msgid "Number of boss defeats (1-20). Drops are not guaranteed."
+msgstr "Número de victorias contra el jefe (1-20). No siempre aparece un Eco."
+
+msgid "Boss defeats"
+msgstr "Jefes derrotados"
+
+msgid "Echoes absorbed"
+msgstr "Ecos absorbidos"
+
+msgid "No Echo found"
+msgstr "Rondas sin Eco detectado"
+
+msgid "Failed attempts"
+msgstr "Intentos fallidos"
+
+msgid "Farm count reached"
+msgstr "Objetivo alcanzado"
+
+msgid "Cannot travel during combat"
+msgstr "No se puede viajar en combate"
+
+msgid "Boss did not respawn"
+msgstr "Tiempo de reaparición agotado"
+
+msgid "Movement blocked"
+msgstr "Movimiento o giro sin respuesta"
+
+msgid "Enemy returned during pickup"
+msgstr "Enemigo detectado al recoger"
+
+msgid "Absorption unconfirmed"
+msgstr "Absorción sin confirmar"
+
+msgid "Unexpected combat result"
+msgstr "Resultado de combate inesperado"
+
+msgid "Cannot confirm retreat"
+msgstr "No se puede confirmar la retirada"
+
+msgid "Repeat Farm Count must be between 1 and 20"
+msgstr "El número de rondas debe ser un entero de 1 a 20"

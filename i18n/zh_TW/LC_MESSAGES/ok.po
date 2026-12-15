@@ -2466,3 +2466,51 @@ msgstr "變身等待逾時"
 
 msgid "Combat time limit"
 msgstr "達到戰鬥時限"
+
+msgid "Farm Echo at Wanji"
+msgstr "萬機臺刷聲骸"
+
+msgid "Hiyuki, Lucilla and Suisui. Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "緋雪、洛瑟菈、穗穗。使用 IPC，從大世界啟動。只吸收免費聲骸，不消耗波片。"
+
+msgid "Number of boss defeats (1-20). Drops are not guaranteed."
+msgstr "擊敗首領的次數（1–20）。每次擊敗不一定掉落聲骸。"
+
+msgid "Boss defeats"
+msgstr "擊敗首領次數"
+
+msgid "Echoes absorbed"
+msgstr "已吸收聲骸"
+
+msgid "No Echo found"
+msgstr "未找到聲骸次數"
+
+msgid "Failed attempts"
+msgstr "失敗次數"
+
+msgid "Farm count reached"
+msgstr "已達到目標次數"
+
+msgid "Cannot travel during combat"
+msgstr "戰鬥中無法傳送"
+
+msgid "Boss did not respawn"
+msgstr "等待首領重生逾時"
+
+msgid "Movement blocked"
+msgstr "移動或轉向無回應"
+
+msgid "Enemy returned during pickup"
+msgstr "拾取時再次遇敵"
+
+msgid "Absorption unconfirmed"
+msgstr "未確認吸收成功"
+
+msgid "Unexpected combat result"
+msgstr "戰鬥結果與首領掉落不符"
+
+msgid "Cannot confirm retreat"
+msgstr "無法確認撤離條件"
+
+msgid "Repeat Farm Count must be between 1 and 20"
+msgstr "刷取次數須為 1 至 20 的整數"

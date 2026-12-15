@@ -22,6 +22,10 @@ class CombatStop(RuntimeError):
         self.outcome = outcome
 
 
+class CombatInputUnconfirmed(RuntimeError):
+    """Do not replay the input. A farm task can retreat to a beacon instead."""
+
+
 def boss_status_visible(frame):
     # The symbol changes with the boss phase, but stays white on a dark disc.
     icon = frame[30:52, 399:421]
@@ -68,7 +72,10 @@ def enemy_visible(frame, *, in_combat=False):
     runs = cv2.morphologyEx(stripes, cv2.MORPH_OPEN, np.ones((3, 6 if in_combat else 25), np.uint8))
     for contour in cv2.findContours(runs, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
         x, y, w, h = cv2.boundingRect(contour)
-        if in_combat and 6 <= w < 24 and 3 <= h <= 5 and y >= 18 and x + 66 <= scene.shape[1]:
+        # Hit effects can touch the crop boundary and look like a short
+        # fill. Both edges of the empty track must be inside the scene.
+        track_visible = y >= 18 and y + h + 1 < scene.shape[0] and x + 66 <= scene.shape[1]
+        if in_combat and 6 <= w < 24 and 3 <= h <= 5 and track_visible:
             # Small enemies have no white stagger gauge. The centred level
             # label and both edges of their dark HP track survive knockback.
             label = scene[y - 18:y - 5, x + 18:x + 54].min(axis=2) > 180
@@ -120,7 +127,8 @@ def distant_enemy_visible(scene, stripes):
     runs = cv2.morphologyEx(stripes, cv2.MORPH_OPEN, np.ones((2, 16), np.uint8))
     for contour in cv2.findContours(runs, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
         x, y, w, h = cv2.boundingRect(contour)
-        if not (16 <= w <= 40 and 2 <= h <= 4 and y >= 17 and x + 100 <= scene.shape[1]):
+        track_visible = y >= 17 and y + h + 1 < scene.shape[0] and x + 100 <= scene.shape[1]
+        if not (16 <= w <= 40 and 2 <= h <= 4 and track_visible):
             continue
         level = scene[y - 17:y - 3, x + 34:x + 82].min(axis=2) > 180
         if not (15 <= level.sum() <= 120 and np.count_nonzero(level.any(axis=1)) >= 5):
@@ -242,6 +250,8 @@ def final_boss_phase(frame):
 class AndroidAutoCombatTask(AndroidCombatBase):
     # Landing and switching can briefly obscure the jump icon or portraits.
     layout_attempts = 9
+    target_loss_seconds = 5
+    combat_seconds = 90
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -440,6 +450,9 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             frame = self.verified_frame('world')
         if self.page(frame) != 'world' or not self.bright_control(frame, 'world_jump'):
             raise RuntimeError('Cannot open map from this layout')
+        self.travel_to_nexus()
+
+    def travel_to_nexus(self):
         self.click(126, 93, after_sleep=1)
         frame = self.observe()
         if frame is None or not self.bright_control(frame, 'map_compass') or not self.bright_control(frame, 'map_layers'):
@@ -466,7 +479,8 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             return {'Echo appeared'} if absorb else set()
         # At the right edge the distance label becomes an arrow. The small
         # chest still matches on bright ground, with less contrast.
-        if self.find_one('boss_drop', frame=frame, box=Box(170, 80, 940, 495), threshold=0.76):
+        # Markers behind the camera appear just above the bottom controls.
+        if self.find_one('boss_drop', frame=frame, box=Box(170, 80, 940, 520), threshold=0.76):
             return {'Boss reward appeared'}
         if absorb:
             # The translucent prompt can cover half the marker. Restore
@@ -485,7 +499,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         # A transient occlusion must neither trigger more taps nor end a fight
         # immediately. Require two observations before engaging or resuming.
         seen = not entering
-        until = min(deadline, monotonic() + (12 if entering else 5))
+        until = min(deadline, monotonic() + (12 if entering else self.target_loss_seconds))
         evidence = set()
         echo = None
         previous = None
@@ -597,7 +611,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         elif self.engaged_at is not None and not enemy_visible(frame, in_combat=True):
             if not self.action_frame(active, deadline, practice):
                 raise CombatStop('Timeout', 'Combat time limit')
-        raise RuntimeError('Character switch unconfirmed')
+        raise CombatInputUnconfirmed('Character switch unconfirmed')
 
     def cast_liberation(self, touch, active, deadline, *, finisher=False):
         with touch.finger(1, *LIBERATION):
@@ -624,7 +638,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             self.sleep(0.12)
         if monotonic() < deadline:
             self.check_settlement(self.last_frame)
-            raise RuntimeError('Liberation unconfirmed, stopping without retry')
+            raise CombatInputUnconfirmed('Liberation unconfirmed, stopping without retry')
 
     def wait_for_skill_feedback(self, active, before, frame, deadline, dimmed=None):
         # A cooldown can arrive after the contact ripple has already faded.
@@ -695,7 +709,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                         break
                 else:
                     self.check_frame(frame)
-                    raise RuntimeError(f'{active} charge unconfirmed')
+                    raise CombatInputUnconfirmed(f'{active} charge unconfirmed')
             else:
                 # Feedback can arrive after release. Extending the press to
                 # wait for a cloud frame can turn a basic attack into a heavy.
@@ -741,7 +755,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     self.log_info('Attack feedback lost, ending combo without retry')
                     return False
                 if feedback != 'confirmed':
-                    raise RuntimeError(f'{active} touch unconfirmed at {button}')
+                    raise CombatInputUnconfirmed(f'{active} touch unconfirmed at {button}')
         self.info_add('Confirmed combat inputs')
         if heavy and active == 'hiyuki':
             # The cyan prompt can outlast the charge. Do not issue another
@@ -815,7 +829,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         use_liberation = not practice and self.config.get('Use Liberation', True) is True
         active, _ = self.team(self.combat_frame() if practice else self.prepare_touch())
         start = active
-        deadline = monotonic() + 90
+        deadline = monotonic() + self.combat_seconds
         state = self.action_frame(active, deadline, practice, entering=True, switching=True)
         if not state:
             return 'No encounter', 'No stable enemy health bar'

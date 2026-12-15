@@ -149,6 +149,30 @@
       "file_name": "pad_hints.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 26,
+      "file_name": "materials.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 27,
+      "file_name": "wanji_list.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 28,
+      "file_name": "wanji_travel.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 29,
+      "file_name": "wanji_spawn.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -918,6 +942,123 @@
       ],
       "area": 625.0,
       "iscrowd": 0
+    },
+    {
+      "id": 142,
+      "image_id": 3,
+      "category_id": 61,
+      "bbox": [
+        30.0,
+        193.0,
+        42.0,
+        47.0
+      ],
+      "area": 1974.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 143,
+      "image_id": 26,
+      "category_id": 62,
+      "bbox": [
+        33.0,
+        29.0,
+        113.0,
+        33.0
+      ],
+      "area": 3729.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 144,
+      "image_id": 26,
+      "category_id": 63,
+      "bbox": [
+        137.0,
+        340.0,
+        130.0,
+        28.0
+      ],
+      "area": 3640.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 145,
+      "image_id": 27,
+      "category_id": 64,
+      "bbox": [
+        497.0,
+        448.0,
+        208.0,
+        79.0
+      ],
+      "area": 16432.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 146,
+      "image_id": 27,
+      "category_id": 65,
+      "bbox": [
+        1073.0,
+        470.0,
+        33.0,
+        34.0
+      ],
+      "area": 1122.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 147,
+      "image_id": 28,
+      "category_id": 66,
+      "bbox": [
+        937.0,
+        24.0,
+        150.0,
+        35.0
+      ],
+      "area": 5250.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 148,
+      "image_id": 28,
+      "category_id": 67,
+      "bbox": [
+        882.0,
+        93.0,
+        178.0,
+        26.0
+      ],
+      "area": 4628.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 149,
+      "image_id": 29,
+      "category_id": 68,
+      "bbox": [
+        80.0,
+        71.0,
+        65.0,
+        40.0
+      ],
+      "area": 2600.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 150,
+      "image_id": 29,
+      "category_id": 69,
+      "bbox": [
+        583.0,
+        180.0,
+        106.0,
+        69.0
+      ],
+      "area": 7314.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -1214,6 +1355,51 @@
     {
       "id": 60,
       "name": "pad_rt",
+      "supercategory": ""
+    },
+    {
+      "id": 61,
+      "name": "materials_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 62,
+      "name": "materials_title",
+      "supercategory": ""
+    },
+    {
+      "id": 63,
+      "name": "boss_tab",
+      "supercategory": ""
+    },
+    {
+      "id": 64,
+      "name": "wanji_row",
+      "supercategory": ""
+    },
+    {
+      "id": 65,
+      "name": "boss_map_pin",
+      "supercategory": ""
+    },
+    {
+      "id": 66,
+      "name": "wanji_title",
+      "supercategory": ""
+    },
+    {
+      "id": 67,
+      "name": "wanji_location",
+      "supercategory": ""
+    },
+    {
+      "id": 68,
+      "name": "wanji_minimap",
+      "supercategory": ""
+    },
+    {
+      "id": 69,
+      "name": "wanji_boss",
       "supercategory": ""
     }
   ]
