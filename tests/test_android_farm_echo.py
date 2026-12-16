@@ -1,3 +1,4 @@
+import json
 from itertools import count
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -210,6 +211,60 @@ class TestAndroidFarmEcho(AndroidCombatCase):
         self.assertEqual(t.click_box.call_args.args[0].name, 'absorb')
         t.return_to_nexus.assert_called_once()
         self.assertEqual(t.travel.call_count, 2)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_failed_switch_keeps_both_observation_windows(self, hold):
+        t = self.task
+        t.logger = Mock()
+        enemy = self.boss_frame()
+        enemy[677:684, 537:705] = 255
+        hit = enemy.copy()
+        hit[677:684, 688:705] = 0
+        # The sixth sample invalidates the first five. Only three more
+        # stable frames authorize the retry, even with a clear enemy bar.
+        t.next_frame.side_effect = [enemy] * 5 + [hit] * 4 + [None, self.world] + [enemy] * 4
+        taps = []
+        self.down.side_effect = lambda *args: taps.append(t.next_frame.call_count) or 0
+        with self.assertRaisesRegex(CombatInputUnconfirmed, 'Character switch unconfirmed'):
+            t.change_character(MuMuTouch(self.executor), 1, 'hiyuki', 'suisui', float('inf'), False)
+        self.assertEqual(taps, [0, 9])
+        self.assertEqual(self.up.call_count, 2)
+        self.assertEqual(t.next_frame.call_count, 15)
+        self.assertNotIn('Warning', t.info)
+        t.logger.warning.assert_called_once()
+        message, = t.logger.warning.call_args.args
+        events = json.loads(message[message.index('['):])
+        self.assertEqual([e['event'] for e in events if e['event'] != 'sample'],
+                         ['tap', 'down', 'up_context_exit', 'retry', 'tap', 'down', 'up_context_exit',
+                          'attempt_limit', 'exit'])
+        samples = [e for e in events if e['event'] == 'sample']
+        self.assertEqual([e['stable'] for e in samples[5:10]], [0, 1, 2, 3, 0])
+        self.assertTrue(samples[5]['hit'])
+        self.assertEqual(samples[9]['layout'], 'no_frame')
+        self.assertFalse(samples[10]['target'])
+        self.assertEqual(samples[-1]['current'], 'hiyuki')
+        self.assertGreaterEqual(samples[-1]['rows'][1]['suisui'], 0.76)
+        self.assertIsNone(samples[-1]['blocked'])
+        self.assertEqual(events[-1]['outcome'], 'CombatInputUnconfirmed')
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_switch_diagnostics_stay_silent_on_success_and_preserve_stop(self, hold):
+        t = self.task
+        t.logger = Mock()
+        switched = self.world.copy()
+        switched[248:310, 1140:1210] = screenshot('combat_switched.png')[156:218, 1140:1210]
+        stop = CombatStop('Low HP', 'Red health bar')
+        t.next_frame.side_effect = [switched, stop]
+        touch = MuMuTouch(self.executor)
+        t.change_character(touch, 1, 'hiyuki', 'suisui', 90, False)
+        t.logger.warning.assert_not_called()
+        t.logger.warning.side_effect = OSError('log unavailable')
+        with self.assertRaises(CombatStop) as caught:
+            t.change_character(touch, 0, 'suisui', 'lucilla', 90, False)
+        self.assertIs(caught.exception, stop)
+        t.logger.warning.assert_called_once()
+        self.assertEqual(self.down.call_count, 2)
+        self.assertEqual(self.up.call_count, 2)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_existing_drop_cannot_confirm_wanji_defeat(self, hold):

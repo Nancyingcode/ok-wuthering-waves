@@ -18,6 +18,7 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
     # beyond the normal five-second target loss window.
     target_loss_seconds = 8
     combat_seconds = 120
+    trace_switch_failures = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

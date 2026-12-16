@@ -1,7 +1,8 @@
 """One encounter or one practice rotation on the cloud touch HUD."""
 
-from contextlib import contextmanager
-from time import monotonic
+import json
+from contextlib import contextmanager, suppress
+from time import monotonic, monotonic_ns
 
 import cv2
 import numpy as np
@@ -28,6 +29,19 @@ class CombatLayoutUnconfirmed(RuntimeError):
 
 class CombatInputUnconfirmed(RuntimeError):
     """Do not replay the input. A farm task can retreat to a beacon instead."""
+
+
+class _SwitchTrace:
+    """One switch only. The two bounded observation windows retain scalars, never frames."""
+
+    def __init__(self):
+        self.start = monotonic_ns()
+        self.events = []
+
+    def mark(self, event, **fields):
+        entry = dict(ms=(monotonic_ns() - self.start) // 1_000_000, event=event, **fields)
+        self.events.append(entry)
+        return entry
 
 
 def bright_echo_timer(frame):
@@ -240,6 +254,7 @@ def final_boss_phase(frame):
 
 class AndroidAutoCombatTask(AndroidCombatBase):
     single_encounter = True
+    trace_switch_failures = False
     # Landing and switching can briefly obscure the jump icon or portraits.
     layout_attempts = 9
     target_loss_seconds = 5
@@ -306,7 +321,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         self.liberation_highlights = None
         self.previous_drops = set()
 
-    def team(self, frame, *, check_health=True, reject_mismatch=False):
+    def team(self, frame, *, check_health=True, reject_mismatch=False, rows=None):
         # The active character is hidden. Identify both reserves independently
         # since the outgoing character can occupy either portrait slot.
         slots = {}
@@ -314,8 +329,15 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             # Returning from the map can shift both portraits 20 px left.
             box = Box(1125, y - 28, 80, 56)
             # Intro-ready portraits have a bright animated outline.
-            matches = [name for name in STRATEGIES
-                       if self.find_one('team_' + name, frame=frame, box=box, threshold=0.76)]
+            matches = []
+            if rows is not None:
+                rows.append({})
+            for name in STRATEGIES:
+                match = self.find_one('team_' + name, frame=frame, box=box, threshold=0.76)
+                if match:
+                    matches.append(name)
+                    if rows is not None:
+                        rows[slot][name] = round(float(match.confidence), 4)
             if len(matches) != 1 or matches[0] in slots:
                 # The other row may still reveal a member outside the team.
                 continue
@@ -461,8 +483,13 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         return (self.engaged_at is not None and jump.confidence >= 0.9
                 and all(self.bright_control(frame, name, threshold=0.75) for name in ('world_terminal', 'world_run')))
 
-    def ready(self, frame):
-        return self.touch_hud(frame) and self.team(frame, reject_mismatch=True) is not None
+    def ready(self, frame, *, observation=None):
+        if not self.touch_hud(frame):
+            return False
+        if observation is None:
+            return self.team(frame, reject_mismatch=True) is not None
+        observation['rows'] = []
+        return self.team(frame, reject_mismatch=True, rows=observation['rows']) is not None
 
     def controller_idle(self, frame):
         if frame is None or frame.shape != (720, 1280, 3):
@@ -706,6 +733,21 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         return True
 
     def change_character(self, touch, slot, active, expected, deadline, practice, *, before=None):
+        trace = _SwitchTrace() if self.trace_switch_failures else None
+        try:
+            return self._change_character(touch, slot, active, expected, deadline, practice, before, trace)
+        except Exception as error:
+            outcome = error.outcome if isinstance(error, CombatStop) else type(error).__name__
+            if trace and outcome != 'Victory':
+                # A log failure must never replace a stop or prevent retreat. Task
+                # log_warning also writes to the run report, which must stay unchanged.
+                with suppress(Exception):
+                    trace.mark('exit', outcome=outcome)
+                    events = json.dumps(trace.events, separators=(',', ':'))
+                    self.logger.warning(f'Switch {active}->{expected} row={slot} xy=(1173,{TEAM_Y[slot]}) {events}')
+            raise
+
+    def _change_character(self, touch, slot, active, expected, deadline, practice, before, trace):
         for attempt in range(2):
             intro = False
             if self.single_encounter and not practice and before is not None:
@@ -714,8 +756,15 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 intro = energy is Energy.READY and prompt is Energy.READY
                 self.log_info(f'{active} -> {expected}: concerto={energy.name}, intro={prompt.name}')
             self.require_combat_time(deadline, 1.18)
+            if trace:
+                trace.mark('tap', attempt=attempt + 1)
             with touch.finger(1, 1173, TEAM_Y[slot]):
+                if trace:
+                    trace.mark('down')
                 touch.hold(0.08)
+            if trace:
+                # Context exit is not proof of native release or game acceptance.
+                trace.mark('up_context_exit')
             self.sleep(1.1)
             # A hit can cancel switching. Only retry once after observing
             # the same living team, target slot and enemy on consecutive
@@ -733,11 +782,20 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 self.require_combat_time(deadline, 0.1)
                 self.sleep(0.1)
                 frame = self.guarded_frame()
-                if not self.ready(frame):
+                if trace:
+                    observation = trace.mark('sample', n=sample + 1)
+                    ready = self.ready(frame, observation=observation)
+                else:
+                    ready = self.ready(frame)
+                if not ready:
                     unchanged = 0
+                    if trace:
+                        observation.update(layout='unconfirmed' if frame is not None else 'no_frame', stable=unchanged)
                     previous_frame = None
                     continue
                 current, slots = self.team(frame)
+                if trace:
+                    observation.update(current=current, row=slots.get(expected))
                 if current == expected:
                     # Both distinct reserves belong to the selected trio. With
                     # the target missing they must be the outgoing and untouched members.
@@ -767,21 +825,42 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                         if was_ready and fresh_damage_trail(previous_frame, frame):
                             echo_stunned = True
                 previous_frame = frame
-                if can_retry and (self.switch_blocked(frame, active, slots) or took_hit or echo_stunned):
+                blocked = can_retry and self.switch_blocked(frame, active, slots)
+                if trace:
+                    observation.update(hp=round(float(hp), 2), hit=bool(took_hit),
+                                       blocked=bool(blocked) if can_retry else None)
+                if can_retry and (blocked or took_hit or echo_stunned):
                     waiting_for_recovery = True
                     unchanged = 0
+                    if trace:
+                        observation.update(recovery=True, stable=unchanged)
                     continue
-                unchanged = unchanged + 1 if self.target_visible(frame, in_combat=True) else 0
-            if practice or unchanged < 3 or monotonic() >= deadline:
+                visible = self.target_visible(frame, in_combat=True)
+                unchanged = unchanged + 1 if visible else 0
+                if trace:
+                    observation.update(target=bool(visible), stable=unchanged)
+            if practice or unchanged < 3:
+                if trace:
+                    trace.mark('practice' if practice else 'unstable')
                 break
+            if monotonic() >= deadline:
+                if trace:
+                    trace.mark('deadline')
+                break
+            if trace:
+                trace.mark('retry' if can_retry else 'attempt_limit', stable=unchanged)
             # The first tap failed. The recovered HUD may offer a different intro.
             before = frame
         # A delayed hit can kill the target during a switch. Observe the
         # outcome without another tap. A returning enemy still cannot prove
         # that the switch succeeded.
         if not self.ready(frame):
+            if trace:
+                trace.mark('check_settlement')
             self.check_settlement(frame)
         elif self.engaged_at is not None and not enemy_visible(frame, in_combat=True):
+            if trace:
+                trace.mark('target_lost')
             if not self.action_frame(active, deadline, practice):
                 raise CombatStop('Timeout', 'Combat time limit')
         raise CombatInputUnconfirmed('Character switch unconfirmed')
