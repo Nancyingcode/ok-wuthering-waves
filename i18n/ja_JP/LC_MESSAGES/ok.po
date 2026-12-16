@@ -2514,3 +2514,18 @@ msgstr "1 → 2 → 3"
 
 msgid "verina"
 msgstr "ヴェリーナ"
+
+msgid "Intro opportunities"
+msgstr "変奏可能時の交代回数"
+
+msgid "Confirmed intros"
+msgstr "確認済みの変奏スキル回数"
+
+msgid "Confirmed heavy attacks"
+msgstr "確認済みの重撃回数"
+
+msgid "Confirmed form attacks"
+msgstr "確認済みの変身中の攻撃回数"
+
+msgid "Confirmed dodges"
+msgstr "確認済みの回避回数"

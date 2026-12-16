@@ -126,10 +126,10 @@ class CharacterStrategy:
             buttons += (LIBERATION,)
         return buttons
 
-    def action(self, frame, buttons, index, practice):
+    def action(self, frame, buttons, index, practice, *, resonance_ready=True):
         button = buttons[index]
         if button == LIBERATION:
-            if practice or not liberation_ready(frame):
+            if practice or not resonance_ready or not liberation_ready(frame):
                 return None
             finisher = self.second_stage(frame)
             if finisher and index != len(buttons) - 1:
