@@ -1,5 +1,11 @@
-from unittest.mock import Mock, call
+from itertools import count
+from unittest.mock import Mock, call, patch
 
+from onnxocr.onnx_paddleocr import ONNXPaddleOcr
+
+from src.combat.AndroidTeam import FARM_TEAMS, ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
+from src.combat.MuMuTouch import MuMuTouch
+from src.mumu import daily_config
 from src.task.AndroidAutoCombatTask import CombatInputUnconfirmed, CombatStop
 from src.task.AndroidDomainTask import AndroidDomainTask, beacon_x, claim_cost
 from tests.test_android_combat import AndroidCombatCase
@@ -43,12 +49,43 @@ class TestAndroidDomain(AndroidCombatCase):
         t.enter = Mock()
         t.wait_page = Mock(return_value='world')
         t.next_frame.return_value = screenshot('materials.png')
-        for budget, current in [(0, 200), (39, 240), (480, 39)]:
-            t.config['Waveplate budget'] = budget
-            t.open_materials = Mock(return_value=current)
-            self.assertEqual(t.run()['Waveplates used'], 0)
-            self.assertEqual(t.click_box.call_args.args[0].name, 'guide_close')
+        for team in FARM_TEAMS:
+            for budget, current in [(0, 200), (39, 240), (480, 39)]:
+                t.config['Waveplate budget'] = budget
+                t.open_materials = Mock(return_value=current)
+                self.assertEqual(t.run(team=team)['Waveplates used'], 0)
+                self.assertEqual(t.click_box.call_args.args[0].name, 'guide_close')
         t.enter.assert_not_called()
+        t.click.assert_not_called()
+
+    def test_card_and_explicit_team_are_independent(self):
+        t = self.task
+        original, second = FARM_TEAMS
+        self.assertEqual(configured_team(t.default_config), original)
+        t.config.update({TEAM_SLOTS[1]: 'verina', ORDER_KEY: '1 → 2 → 3', 'Use Liberation': False,
+                         'Waveplate budget': 40})
+        saved = dict(t.config)
+        seen = []
+        t.open_materials = Mock(return_value=200)
+        t.enter = Mock()
+        t.farm = lambda *_: seen.append((t.lineup, t.config['Use Liberation']))
+        t.run()
+        t.run(settings={'Waveplate budget': 80, 'Use Liberation': True}, team=original)
+        t.run()
+        self.assertEqual(seen, [(second, False), (original, False), (second, False)])
+        self.assertEqual(t.config, saved)
+
+    def test_unverified_orders_stop_before_navigation(self):
+        t = self.task
+        t.open_materials = Mock()
+        t.config[ORDER_KEY] = '1 → 2 → 3'
+        for team in (None, False, AndroidTeam(FARM_TEAMS[1].slots)):
+            with self.assertRaises(ValueError):
+                t.run(team=team)
+            self.assertEqual(t.report['Waveplates used'], 0)
+        t.open_materials.assert_not_called()
+        t.click_box.assert_not_called()
+        self.down.assert_not_called()
 
     def test_double_then_single_with_regeneration_and_budget_remainder(self):
         t = self.task
@@ -96,16 +133,28 @@ class TestAndroidDomain(AndroidCombatCase):
 
     def test_unconfirmed_charge_never_retried_or_counted(self):
         t = self.task
+
+        def open_materials():
+            t.info_set('back_up_stamina', 50)
+            return 205
+
+        t.open_materials = open_materials
+        t.enter = Mock()
         t.begin_round = Mock()
         t.find_reward = Mock()
         t.finish_round = Mock()
-        t.wait_screen = Mock(side_effect=[(205, 50), RuntimeError('refill or unknown dialog')])
-        with self.assertRaises(RuntimeError):
-            t.farm(Mock(), 205, 480, True)
-        t.click.assert_called_once()
+        saved = dict(t.config)
+        for team in FARM_TEAMS:
+            t.click.reset_mock()
+            t.wait_screen = Mock(side_effect=[(205, 50), RuntimeError('refill or unknown dialog')])
+            with self.assertRaisesRegex(RuntimeError, 'unknown dialog'):
+                t.run(settings={'Waveplate budget': 480}, team=team)
+            t.click.assert_called_once()
+            self.assertEqual(t.report['Waveplates used'], 0)
+            self.assertEqual(t.report['Pending Waveplates'], 80)
+            self.assertEqual(t.config, saved)
+            self.assertEqual(t.lineup, AndroidTeam())
         t.finish_round.assert_not_called()
-        self.assertEqual(t.info['Waveplates used'], 0)
-        self.assertEqual(t.info['Pending Waveplates'], 80)
 
     def test_mismatched_debit_never_continues(self):
         t = self.task
@@ -161,3 +210,114 @@ class TestAndroidDomain(AndroidCombatCase):
         t.find_reward(Mock())
         t.move.assert_called_once()
         t.click_box.assert_called_once_with('claim', raise_if_not_found=True, after_sleep=0.8)
+
+
+class TestDomainTeamReplay(AndroidCombatCase):
+    task_class = AndroidDomainTask
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.ocr = ONNXPaddleOcr(use_angle_cls=False, **daily_config()['ocr']['params'])
+
+    def setUp(self):
+        super().setUp()
+        self.executor.config['ocr'] = {'default': daily_config()['ocr']}
+        self.executor.ocr_lib = lambda _: self.ocr
+        self.executor.ocr_po_translation = None
+        self.executor.text_fix = {}
+        t = self.task
+        t.config = {**t.default_config, 'Use Liberation': False}
+        t.click = Mock()
+        t.click_box = Mock()
+        t.title = '影造圆庭·凝率'
+        self.original = screenshot('domain_tacet_team.png')
+        self.second = screenshot('domain_tacet_verina_team.png')
+
+    def test_title_portraits_and_names_must_agree_in_each_slot(self):
+        t = self.task
+        for team, party, wrong in ((FARM_TEAMS[0], self.original, self.second),
+                                   (FARM_TEAMS[1], self.second, self.original)):
+            with self.subTest(team=team), t.use_team(team):
+                self.assertEqual(t.team_button(party).name, '开启挑战')
+                self.assertIsNone(t.team_button(wrong))
+                missing_title = party.copy()
+                missing_title[:100] = 0
+                self.assertIsNone(t.team_button(missing_title))
+                for x in (210, 585, 960):
+                    for y, bottom in ((110, 320), (535, 590)):
+                        missing = party.copy()
+                        missing[y:bottom, x:x + 245] = 0
+                        self.assertIsNone(t.team_button(missing))
+                swapped = party.copy()
+                swapped[:, 585:830], swapped[:, 960:1205] = party[:, 960:1205], party[:, 585:830]
+                self.assertIsNone(t.team_button(swapped))
+                with patch.object(t, 'title', '影造圆庭'):
+                    self.assertIsNone(t.team_button(party))
+
+    def test_wrong_team_never_starts_challenge(self):
+        t = self.task
+        t.open_materials = Mock(return_value=127)
+        t.farm = Mock()
+        t.next_frame.side_effect = [screenshot('domain_tacet.png')] * 2 + [self.original]
+        settings = {'Material Selection': '玄幽东岳无音区', 'Waveplate budget': 120}
+        with patch('src.task.AndroidDomainTask.monotonic', side_effect=count(step=5)), \
+                self.assertRaisesRegex(RuntimeError, 'team_button'):
+            t.run(settings=settings, team=FARM_TEAMS[1])
+        self.assertEqual([c.args[0].name for c in t.click_box.call_args_list], ['无音清剿', 'domain_direct'])
+        t.farm.assert_not_called()
+        t.click.assert_not_called()
+        self.assertEqual(t.lineup, AndroidTeam())
+
+    def test_tacet_wave_switch_claim_restart_and_exit(self):
+        t = self.task
+
+        def open_materials():
+            t.info_set('back_up_stamina', 0)
+            return 127
+
+        t.open_materials = open_materials
+        self.enterContext(patch.object(MuMuTouch, 'hold'))
+        self.enterContext(patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=count(step=0.2)))
+        settings = {'Material Selection': '玄幽东岳无音区', 'Waveplate budget': 120, 'Double claim': False}
+        guide = screenshot('domain_tacet.png')
+        suisui = self.world.copy()
+        suisui[248:310, 1140:1210] = screenshot('combat_switched.png')[156:218, 1140:1210]
+        for team, party, world, switched, row in (
+                (FARM_TEAMS[0], self.original, self.world, suisui, 278),
+                (FARM_TEAMS[1], self.second, screenshot('combat_verina_upper.png'),
+                 screenshot('combat_verina_ready.png'), 186)):
+            with self.subTest(team=team):
+                self.down.reset_mock()
+                t.click.reset_mock()
+                t.click_box.reset_mock()
+                start = world.copy()
+                start[:90, :100] = screenshot('domain_exit.png')[:90, :100]
+                start[80:125, 550:750] = screenshot('domain_wave.png')[80:125, 550:750]
+                end = switched.copy()
+                end[180:360, :1060] = screenshot('domain_prompt.png')[180:360, :1060]
+
+                def frames():
+                    yield from (guide, guide, party)
+                    for dialog, receipt in (('claim', 'restart'), ('second', 'exit')):
+                        yield from [start] * 4
+                        yield switched
+                        # The countdown disappears between the final switch and reward.
+                        for _ in range(100):
+                            if t.click_box.call_args.args[0].name == '领取奖励':
+                                break
+                            yield end
+                        yield from [screenshot(f'domain_tacet_{dialog}.png')] * 2
+                        yield from [screenshot(f'domain_tacet_{receipt}.png')] * 3
+                    yield from [world] * 2
+
+                t.next_frame.side_effect = frames()
+                report = t.run(settings=settings, team=team)
+                self.assertEqual([c.args[3:] for c in self.down.call_args_list], [(1173, row)] * 2)
+                self.assertEqual([c.args[0].name for c in t.click_box.call_args_list],
+                                 ['无音清剿', 'domain_direct', '开启挑战', '领取奖励', '重新挑战', '领取奖励', '退出副本'])
+                self.assertEqual([c.args[:2] for c in t.click.call_args_list], [(465, 452)] * 2)
+                self.assertEqual(report['Waveplates used'], 120)
+                self.assertEqual(report['Pending Waveplates'], 0)
+                self.assertEqual(report['current_stamina'], 8)
+                self.assertEqual(t.lineup, AndroidTeam())

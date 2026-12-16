@@ -6,6 +6,7 @@ from time import monotonic
 import numpy as np
 from ok import Box
 
+from src.combat.AndroidTeam import add_team_settings
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import AndroidFarmCombatTask, CombatInputUnconfirmed, CombatStop, enemy_visible
 from src.task.AndroidDailyTask import AndroidDailyTask, enlarge_digits
@@ -55,11 +56,13 @@ class AndroidDomainTask(AndroidFarmCombatTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = 'Waveplate challenges'
-        self.description = 'Fixed team, IPC. A zero budget only checks Waveplates. Never refill.'
+        self.description = ('Use Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). '
+                            'IPC only. A zero budget only checks Waveplates. Never refill.')
         self.default_config = {'Material Selection': 'Shell Credit', 'Waveplate budget': 0,
                                'Double claim': True, 'Use Liberation': True}
         self.config_type['Material Selection'] = {'type': 'drop_down', 'options': list(TARGETS)}
         self.config_description = {'Waveplate budget': 'Current Waveplates only (0-480 per run).'}
+        add_team_settings(self)
 
     def labels(self, frame, area):
         boxes = self.ocr(frame=frame, box=Box(*area), threshold=0.85, frame_processor=enlarge_digits)
@@ -136,10 +139,14 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             return self.label(frame, (1021, 633, 220, 45), '单人挑战')
 
     def team_button(self, frame):
-        if not all(self.find_one('domain_' + name, frame=frame) for name in ('hiyuki', 'lucilla', 'suisui')):
-            return
-        title = self.label(frame, (148, 60, 350, 40), self.title)
-        if title:
+        # The party screen keeps the formation order even when combat skips
+        # from slot 1 to 3. Animated portraits and nameplates must agree.
+        for x, member in zip((210, 585, 960), self.lineup.slots, strict=True):
+            if not self.find_one('domain_' + member, frame=frame, box=Box(x, 535, 245, 55)):
+                return
+            if not self.find_one('domain_face_' + member, frame=frame, box=Box(x, 110, 245, 210)):
+                return
+        if self.label(frame, (148, 60, 350, 40), self.title):
             return self.label(frame, (979, 637, 230, 42), '开启挑战')
 
     def enter(self):
@@ -231,10 +238,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
         raise RuntimeError('Start prompt not found')
 
     def begin_round(self, touch):
-        self.engaged_at = self.last_boss_highlights = None
-        self.skipped_inputs = 0
-        self.boss_fight = False
-        self.previous_drops.clear()
+        self.reset_encounter()
         self.wait_screen(self.inside_domain, timeout=55)
         self.sleep(1)
         if self.category != TACET:
@@ -354,7 +358,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                     self.info_set('End reason', 'not enough stamina')
                 return
 
-    def run(self, *, settings=None):
+    def run(self, *, settings=None, team=None):
         if settings is None:
             settings = self.config
         self.report = self.last_frame = self.engaged_at = None
@@ -367,20 +371,16 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                 raise ValueError('Invalid Waveplate settings')
             self.category, self.title = TARGETS[settings.get('Material Selection', 'Shell Credit')]
             self.once = single_cost(self.category)
-            touch = MuMuTouch(self.executor)
-            current = self.open_materials()
-            if not claim_cost(current, budget, self.once, double):
-                if budget >= self.once:
-                    self.info_set('End reason', 'not enough stamina')
-                frame = self.observe()
-                if not self.materials(frame):
-                    raise RuntimeError('Materials guide changed')
-                self.click_box(self.bright_control(frame, 'guide_close'), after_sleep=0.5)
-                if self.wait_page('terminal', 'world') == 'terminal':
-                    self.navigate('terminal', 'terminal_close', 'world')
-            else:
-                self.enter()
-                self.farm(touch, current, budget, double)
+            with self.use_team(team):
+                touch = MuMuTouch(self.executor)
+                current = self.open_materials()
+                if claim_cost(current, budget, self.once, double):
+                    self.enter()
+                    self.farm(touch, current, budget, double)
+                else:
+                    if budget >= self.once:
+                        self.info_set('End reason', 'not enough stamina')
+                    self.close_materials()
         except Exception as error:
             self.info_set('End reason', str(error))
             raise
@@ -388,3 +388,11 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             self.report = dict(self.info)
             self.last_frame = None
         return self.report
+
+    def close_materials(self):
+        frame = self.observe()
+        if not self.materials(frame):
+            raise RuntimeError('Materials guide changed')
+        self.click_box(self.bright_control(frame, 'guide_close'), after_sleep=0.5)
+        if self.wait_page('terminal', 'world') == 'terminal':
+            self.navigate('terminal', 'terminal_close', 'world')
