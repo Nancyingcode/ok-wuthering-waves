@@ -6,7 +6,7 @@ from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 from src.combat.AndroidTeam import FARM_TEAMS, ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
 from src.combat.MuMuTouch import MuMuTouch
 from src.mumu import daily_config
-from src.task.AndroidAutoCombatTask import CombatInputUnconfirmed, CombatStop
+from src.task.AndroidAutoCombatTask import CombatInputUnconfirmed, CombatLayoutUnconfirmed, CombatStop
 from src.task.AndroidDomainTask import AndroidDomainTask, beacon_x, claim_cost
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
@@ -123,6 +123,138 @@ class TestAndroidDomain(AndroidCombatCase):
         t.retreat.assert_called_once()
         t.click.assert_not_called()
 
+    def timed_domain(self):
+        frame = screenshot('domain_switch.png')
+        frame[80:125, 550:750] = screenshot('domain_wave.png')[80:125, 550:750]
+        return frame
+
+    def test_action_layout_loss_releases_touch_and_retreats_before_reward(self):
+        t = self.task
+        timed = self.timed_domain()
+        touch = MuMuTouch(self.executor)
+
+        def fight(contact, practice):
+            t.engaged_at = 1
+            with contact.finger(1, 202, 544):
+                t.action_frame('suisui', 100, practice)
+
+        def click_box(*args, **kwargs):
+            self.assertFalse(touch.active)
+            self.up.assert_called_once_with(42, 0, 1)
+
+        t.open_materials = Mock(return_value=200)
+        t.enter = Mock()
+        t.approach_start = Mock()
+        t.fight = fight
+        t.guarded_frame = Mock(return_value=None)
+        t.next_frame.side_effect = [timed, None, timed, self.world, self.world, self.world]
+        t.label = Mock(side_effect=['确认离开', '确认'])
+        t.click_box.side_effect = click_box
+        t.find_reward = Mock()
+        t.claim = Mock()
+        with patch('src.task.AndroidDomainTask.MuMuTouch', return_value=touch), \
+                patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=count(step=2)), \
+                self.assertRaisesRegex(RuntimeError, 'Expected the default combat touch layout') as failure:
+            t.run(settings={'Waveplate budget': 40})
+        self.assertEqual(t.report['End reason'], str(failure.exception))
+        self.assertEqual(t.report['Waveplates used'], 0)
+        self.assertFalse(t.report.get('Pending Waveplates'))
+        t.find_reward.assert_not_called()
+        t.claim.assert_not_called()
+        t.click.assert_not_called()
+        self.down.assert_called_once()
+        self.assertEqual(t.click_box.call_count, 2)
+        self.assertEqual(t.click_box.call_args_list[0].args[0].name, 'domain_exit')
+        t.click_box.assert_called_with('确认', raise_if_not_found=True, after_sleep=2)
+        self.assertEqual(t.next_frame.call_count, 6)
+        self.assertEqual(t.report['Retreat'], 'Returned to open world')
+
+    def test_retreat_requires_timed_exit_and_both_confirmation_labels(self):
+        t = self.task
+        timed = self.timed_domain()
+        missing_exit = timed.copy()
+        missing_exit[:80, :100] = 0
+        cases = [(None, [], 0), (missing_exit, [], 0), (screenshot('domain_switch.png'), [], 0),
+                 (timed, [None], 1), (timed, ['确认离开', None], 1)]
+        for frame, labels, clicks in cases:
+            with self.subTest(labels=labels, clicks=clicks):
+                t.click_box.reset_mock()
+                t.info.pop('Retreat', None)
+                error = CombatLayoutUnconfirmed('layout')
+                t.begin_round = Mock(side_effect=error)
+                t.next_frame.return_value = frame
+                t.label = Mock(side_effect=labels)
+                with self.assertRaises(CombatLayoutUnconfirmed) as failure:
+                    t.farm(MuMuTouch(self.executor), 200, 40, True)
+                self.assertIs(failure.exception, error)
+                self.assertEqual(t.click_box.call_count, clicks)
+                self.assertIn('take over', t.info['Retreat'])
+                self.assertEqual(t.info['Waveplates used'], 0)
+                t.click.assert_not_called()
+
+    def test_timed_hud_after_confirmation_does_not_prove_retreat(self):
+        t = self.task
+        timed = self.timed_domain()
+        still_inside = self.world.copy()
+        still_inside[80:125, 550:750] = timed[80:125, 550:750]
+        self.assertTrue(t.in_world(still_inside))
+        t.begin_round = Mock(side_effect=CombatStop('Timeout', 'Combat time limit'))
+        t.next_frame.side_effect = [timed, self.world, still_inside, still_inside]
+        t.label = Mock(side_effect=['确认离开', '确认'])
+        with patch('src.task.AndroidDomainTask.monotonic', side_effect=count(step=25)), \
+                self.assertRaisesRegex(CombatStop, 'Combat time limit'):
+            t.farm(MuMuTouch(self.executor), 200, 40, True)
+        self.assertEqual(t.click_box.call_count, 2)
+        self.assertIn('take over', t.info['Retreat'])
+        t.click.assert_not_called()
+
+    def test_interrupted_retreat_does_not_confirm_on_changed_connection(self):
+        t = self.task
+        t.begin_round = Mock(side_effect=CombatLayoutUnconfirmed('layout'))
+        t.next_frame.side_effect = [self.timed_domain(), self.world]
+        t.click_box.side_effect = lambda *args, **kwargs: setattr(self.ipc, 'connect_id', 43)
+        t.label = Mock(side_effect=['确认离开', '确认'])
+        with self.assertRaisesRegex(RuntimeError, 'connection changed'):
+            t.farm(MuMuTouch(self.executor), 200, 40, True)
+        t.click_box.assert_called_once()
+        t.click.assert_not_called()
+        self.assertEqual(t.info['Combat interruption'], 'layout')
+
+    def test_unrelated_errors_and_pending_debits_never_retreat(self):
+        t = self.task
+        t.retreat = Mock()
+        t.find_reward = Mock()
+        for message in ('Expected the default combat touch layout', 'Gesture interrupted', 'focus lost',
+                        'MuMu IPC connection changed', 'MuMu IPC finger 1 release failed'):
+            error = RuntimeError(message)
+            t.begin_round = Mock(side_effect=error)
+            with self.assertRaises(RuntimeError) as failure:
+                t.farm(Mock(), 200, 40, False)
+            self.assertIs(failure.exception, error)
+        t.info['Pending Waveplates'] = 40
+        t.begin_round = Mock(side_effect=CombatInputUnconfirmed('switch'))
+        with self.assertRaises(CombatInputUnconfirmed):
+            t.farm(Mock(), 200, 40, False)
+        self.assertEqual(t.info['Pending Waveplates'], 40)
+        t.find_reward.assert_not_called()
+        t.click.assert_not_called()
+        t.retreat.assert_not_called()
+
+    def test_interruption_after_debit_never_retreats_or_reclaims(self):
+        t = self.task
+        t.retreat = Mock()
+        t.begin_round = Mock()
+        t.find_reward = Mock()
+        t.wait_screen = Mock(side_effect=[(200, 50), (160,)])
+        t.finish_round = Mock(side_effect=CombatStop('Timeout', 'Settlement changed'))
+        with self.assertRaises(CombatStop):
+            t.farm(Mock(), 200, 40, False)
+        t.click.assert_called_once_with(465, 452, after_sleep=2)
+        t.retreat.assert_not_called()
+        self.assertEqual(t.info['Waveplates used'], 40)
+        self.assertEqual(t.info['Pending Waveplates'], 0)
+        self.assertEqual(t.info['current_stamina'], 160)
+
     def test_insufficient_or_changed_counters_never_confirm(self):
         t = self.task
         for current, counter in [(39, (39, 50)), (80, (79, 50)), (80, (80, 49)), (80, (180, 50))]:
@@ -143,6 +275,7 @@ class TestAndroidDomain(AndroidCombatCase):
         t.begin_round = Mock()
         t.find_reward = Mock()
         t.finish_round = Mock()
+        t.retreat = Mock()
         saved = dict(t.config)
         for team in FARM_TEAMS:
             t.click.reset_mock()
@@ -155,6 +288,7 @@ class TestAndroidDomain(AndroidCombatCase):
             self.assertEqual(t.config, saved)
             self.assertEqual(t.lineup, AndroidTeam())
         t.finish_round.assert_not_called()
+        t.retreat.assert_not_called()
 
     def test_mismatched_debit_never_continues(self):
         t = self.task

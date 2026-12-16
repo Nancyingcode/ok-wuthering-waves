@@ -22,6 +22,10 @@ class CombatStop(RuntimeError):
         self.outcome = outcome
 
 
+class CombatLayoutUnconfirmed(RuntimeError):
+    """The combat HUD did not recover within the target-loss window."""
+
+
 class CombatInputUnconfirmed(RuntimeError):
     """Do not replay the input. A farm task can retreat to a beacon instead."""
 
@@ -646,7 +650,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         if self.engaged_at is not None and monotonic() < deadline:
             if not self.ready(frame):
                 self.check_settlement(frame)
-                raise RuntimeError('Expected the default combat touch layout')
+                raise CombatLayoutUnconfirmed('Expected the default combat touch layout')
             if enemy_visible(frame, in_combat=True):
                 raise CombatStop('Unknown', 'Action still locked' if locked else 'No stable enemy health bar')
             raise CombatStop('Disengaged', 'Target lost without victory evidence')
