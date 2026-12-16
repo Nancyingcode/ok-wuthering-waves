@@ -123,18 +123,32 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
     def absorb_button(self, frame):
         return self.bright_control(frame, 'absorb', Box(800, 160, 285, 325))
 
-    def loot_frame(self):
+    def new_reward_with_echo(self, frame):
+        return ('Boss reward appeared' in self.drops(frame) - self.previous_drops
+                and echo_direction(frame) is not None)
+
+    def loot_frame(self, *, searching=False):
         frame = self.combat_frame()
-        if enemy_visible(frame, in_combat=True):
-            raise CombatStop('Unknown', 'Enemy returned during pickup')
-        return frame
+        if not enemy_visible(frame, in_combat=True):
+            return frame
+
+        # A gold reflection below the shell's red edge can mimic the white stagger gauge.
+        # Only search may pause for a fresh frame. Never bridge two absorb prompts across a threat.
+        can_recheck = (searching and self.boss_fight and not boss_visible(frame, in_combat=True)
+                       and not enemy_visible(frame) and self.new_reward_with_echo(frame))
+        if can_recheck and not enemy_visible(without_echo_glare(frame), in_combat=True):
+            self.sleep(0.2)
+            check = self.guarded_frame()
+            if self.ready(check) and not enemy_visible(check, in_combat=True) and self.new_reward_with_echo(check):
+                return check
+        raise CombatStop('Unknown', 'Enemy returned during pickup')
 
     def collect(self, touch):
         self.sleep(1.5)
         previous = None
         stalled = 0
         for _ in range(14):
-            frame = self.loot_frame()
+            frame = self.loot_frame(searching=True)
             button = self.absorb_button(frame)
             if button:
                 self.sleep(0.25)
@@ -257,11 +271,22 @@ def scene_unchanged(before, after):
     return cv2.absdiff(before[floor], after[floor]).mean() < 4
 
 
+def echo_gold(region):
+    b, g, r = cv2.split(region.astype(np.int16))
+    return (r > 220) & (b > 95) & (g - b > 16) & (g - b < 80) & (r - g > 8) & (r - g < 55)
+
+
+def without_echo_glare(frame):
+    # Only suppress bright gold capable of counting as a gauge, leaving genuine white bars intact.
+    filtered = frame.copy()
+    scene = filtered[:477]
+    scene[echo_gold(scene) & (scene[:, :, 0] > 145)] = 0
+    return filtered
+
+
 def echo_direction(frame):
     # Golden facets on the dropped shell form broad clusters on either
     # side of the dark core. Keep the HUD and player health out of the mask.
-    b, g, r = cv2.split(frame[95:385, 190:1260].astype(np.int16))
-    gold = (r > 220) & (b > 95) & (g - b > 16) & (g - b < 80) & (r - g > 8) & (r - g < 55)
-    _, xs = np.nonzero(gold)
+    _, xs = np.nonzero(echo_gold(frame[95:385, 190:1260]))
     if len(xs) >= 800:
         return int(np.median(xs)) + 190
