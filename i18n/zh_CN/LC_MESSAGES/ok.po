@@ -2514,3 +2514,51 @@ msgstr "每日一条龙设置无效"
 
 msgid "Invalid material selection"
 msgstr "材料选择无效"
+
+msgid "Single encounter auto combat"
+msgstr "单场自动战斗"
+
+msgid "Match slots 1–3 to your in-game team. Use IPC and touch controls. Combat starts when an enemy health bar appears."
+msgstr "按游戏编队填写 1–3 号位。仅限 IPC 触屏布局，识别到敌方血条后自动战斗一场。"
+
+msgid "Rotation order"
+msgstr "循环顺序"
+
+msgid "Switch to the next slot after the active character."
+msgstr "从当前站场角色的下一位开始切换。"
+
+msgid "hiyuki"
+msgstr "绯雪"
+
+msgid "lucilla"
+msgstr "洛瑟菈"
+
+msgid "suisui"
+msgstr "穗穗"
+
+msgid "Select three different supported characters in team slots 1–3."
+msgstr "请在编队 1–3 号位选择三名不同的受支持角色。"
+
+msgid "Select a rotation order that uses each team slot once."
+msgstr "请选择循环顺序，每个编队位置应出现一次。"
+
+msgid "The visible team does not match the selected characters."
+msgstr "画面中的队伍与所选角色不符。"
+
+msgid "Team slot 1"
+msgstr "编队 1 号位"
+
+msgid "Team slot 2"
+msgstr "编队 2 号位"
+
+msgid "Team slot 3"
+msgstr "编队 3 号位"
+
+msgid "1 → 3 → 2"
+msgstr "1 → 3 → 2"
+
+msgid "1 → 2 → 3"
+msgstr "1 → 2 → 3"
+
+msgid "verina"
+msgstr "维里奈"

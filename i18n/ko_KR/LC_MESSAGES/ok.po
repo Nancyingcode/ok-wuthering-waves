@@ -2469,3 +2469,51 @@ msgstr "일일 일괄 실행 설정 오류"
 
 msgid "Invalid material selection"
 msgstr "재료 선택 오류"
+
+msgid "Single encounter auto combat"
+msgstr "단일 자동 전투"
+
+msgid "Match slots 1–3 to your in-game team. Use IPC and touch controls. Combat starts when an enemy health bar appears."
+msgstr "게임 내 파티와 동일하게 1~3번 자리를 설정하세요. IPC와 터치 조작으로 적 체력 바를 감지하면 한 번 전투합니다."
+
+msgid "Rotation order"
+msgstr "교대 순서"
+
+msgid "Switch to the next slot after the active character."
+msgstr "현재 출전 중인 캐릭터의 다음 순서부터 교대합니다."
+
+msgid "hiyuki"
+msgstr "히유키"
+
+msgid "lucilla"
+msgstr "루실라"
+
+msgid "suisui"
+msgstr "Suisui"
+
+msgid "Select three different supported characters in team slots 1–3."
+msgstr "파티 1~3번 자리에 지원되는 서로 다른 캐릭터 3명을 선택하세요."
+
+msgid "Select a rotation order that uses each team slot once."
+msgstr "각 자리가 한 번씩 포함된 교대 순서를 선택하세요."
+
+msgid "The visible team does not match the selected characters."
+msgstr "화면의 파티가 선택한 캐릭터와 일치하지 않습니다."
+
+msgid "Team slot 1"
+msgstr "파티 1번 자리"
+
+msgid "Team slot 2"
+msgstr "파티 2번 자리"
+
+msgid "Team slot 3"
+msgstr "파티 3번 자리"
+
+msgid "1 → 3 → 2"
+msgstr "1 → 3 → 2"
+
+msgid "1 → 2 → 3"
+msgstr "1 → 2 → 3"
+
+msgid "verina"
+msgstr "벨리나"

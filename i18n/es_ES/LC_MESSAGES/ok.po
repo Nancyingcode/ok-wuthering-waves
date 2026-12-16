@@ -2451,3 +2451,51 @@ msgstr "Configuración de rutina diaria no válida"
 
 msgid "Invalid material selection"
 msgstr "Selección de material no válida"
+
+msgid "Single encounter auto combat"
+msgstr "Combate automático individual"
+
+msgid "Match slots 1–3 to your in-game team. Use IPC and touch controls. Combat starts when an enemy health bar appears."
+msgstr "Configura los puestos 1–3 según tu equipo en el juego. Con IPC y controles táctiles, inicia un combate al detectar una barra de vida enemiga."
+
+msgid "Rotation order"
+msgstr "Orden de rotación"
+
+msgid "Switch to the next slot after the active character."
+msgstr "Cambia al siguiente puesto a partir del personaje activo."
+
+msgid "hiyuki"
+msgstr "Hiyuki"
+
+msgid "lucilla"
+msgstr "Lucilla"
+
+msgid "suisui"
+msgstr "Suisui"
+
+msgid "Select three different supported characters in team slots 1–3."
+msgstr "Elige tres personajes compatibles distintos para los puestos 1–3."
+
+msgid "Select a rotation order that uses each team slot once."
+msgstr "Elige un orden de rotación en el que cada puesto aparezca una sola vez."
+
+msgid "The visible team does not match the selected characters."
+msgstr "El equipo en pantalla no coincide con los personajes elegidos."
+
+msgid "Team slot 1"
+msgstr "Puesto 1"
+
+msgid "Team slot 2"
+msgstr "Puesto 2"
+
+msgid "Team slot 3"
+msgstr "Puesto 3"
+
+msgid "1 → 3 → 2"
+msgstr "1 → 3 → 2"
+
+msgid "1 → 2 → 3"
+msgstr "1 → 2 → 3"
+
+msgid "verina"
+msgstr "Verina"

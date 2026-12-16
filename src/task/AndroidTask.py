@@ -16,11 +16,12 @@ def read_number(boxes, pattern, maximum=None):
 
 class AndroidTask(BaseTask):
     report = None
+    config_class = Config
 
     def load_config(self):
         # Keep per-instance settings from the former Android launcher without changing the PC working directory.
-        self.config = Config(self.__class__.__name__, self.default_config,
-                             folder=self.executor.device_manager.task_folder, validator=self.validate)
+        self.config = self.config_class(self.__class__.__name__, self.default_config,
+                                        folder=self.executor.device_manager.task_folder, validator=self.validate)
 
     def guide_tab(self, name, frame):
         # Controller shoulder-button hints shift both tabs 46 pixels right.

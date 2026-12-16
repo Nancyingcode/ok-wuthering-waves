@@ -399,6 +399,89 @@ class TestAndroidAutoCombat(AndroidCombatCase):
             self.task.next_frame.side_effect = [start] * 3 + [self.suisui, before] + frames + [self.suisui] * 35
             self.assertEqual(self.task.run()['Combat result'], expected)
 
+    def late_boss_frames(self):
+        low = self.replay('boss_late', 442, 35, self.suisui)
+        objective = self.replay('objective', 30, 299, low)
+        # On the bright floor the old white-pixel count still sees "text".
+        floor = self.replay('objective_floor', 30, 299, self.suisui)
+        end = [self.replay(f'echo{i}', 444, 251, floor) for i in range(1, 4)]
+        return objective, end
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_boss_enters_final_phase_during_liberation_before_flash(self, hold):
+        low, end = self.late_boss_frames()
+        ready = self.replay('liberation', 780, 525, low)
+        flash = low.copy()
+        flash[:350] = 255
+        self.task.engaged_at = 1
+        self.task.boss_fight = True
+        self.task.next_frame.side_effect = [ready, flash, self.suisui, self.suisui] + end
+        self.task.cast_liberation(MuMuTouch(self.executor), 'suisui', 90)
+        with self.assertRaisesRegex(CombatStop, 'Echo appeared') as stop:
+            self.task.action_frame('suisui', 90, False)
+        self.assertEqual(stop.exception.outcome, 'Victory')
+        self.assertEqual(self.task.info['Confirmed liberations'], 1)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_tracker_obscured_chest_requires_new_marker_and_three_new_echo_frames(self, hold):
+        start = self.replay('boss', 442, 35)
+        tracked = self.replay('objective', 30, 299, self.replay('boss', 442, 35, self.suisui))
+        cast = self.replay('liberation', 780, 525, tracked)
+        _, echo = self.late_boss_frames()
+
+        def with_marker(frame):
+            return self.replay('tracker_reward', 220, 230, frame)
+
+        end = [with_marker(frame) for frame in echo]
+        self.task.boss_fight = True
+        self.assertTrue(self.task.tracker_reward(end[0]))
+        self.assertFalse(self.task.drops(end[0]))
+        cases = ((start, cast, end, 'Victory'),
+                 (start, cast, echo, 'Disengaged'),
+                 (start, cast, [with_marker(self.suisui)] * 3, 'Disengaged'),
+                 (start, cast, [end[0], echo[1], end[2]], 'Disengaged'),
+                 (with_marker(start), cast, end, 'Disengaged'),
+                 (start, with_marker(cast), end, 'Disengaged'),
+                 (start, self.replay('echo1', 444, 251, cast), end, 'Disengaged'),
+                 (start, cast, [self.replay('objective', 30, 299, f) for f in end], 'Disengaged'))
+        for initial, before, samples, expected in cases:
+            self.clock.side_effect = count(step=0.25)
+            sequence = [initial] * 3 + [before] * 4 + [self.suisui] * 2 + samples
+            self.task.next_frame.side_effect = sequence + [self.suisui] * 20
+            result = self.task.run()
+            self.assertEqual(result['Confirmed liberations'], 1)
+            self.assertEqual(result['Combat result'], expected)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_switch_observes_low_boss_but_excludes_old_echo_and_tracker(self, hold):
+        start = self.replay('boss', 442, 35)
+        old = self.replay('echo1', 444, 251, start)
+        low, end = self.late_boss_frames()
+        tracked = [self.replay('objective', 30, 299, frame) for frame in end]
+        for initial, frames, expected in ((start, end, 'Victory'), (old, end, 'Disengaged'),
+                                          (start, tracked, 'Disengaged'), (start, end[:2], 'Disengaged')):
+            self.down.reset_mock()
+            self.clock.side_effect = count(step=0.1)
+            self.task.next_frame.side_effect = [initial] * 3 + [low] + frames + [self.suisui] * 40
+            self.assertEqual(self.task.run()['Combat result'], expected)
+            self.down.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_unconfirmed_skill_observes_kill_without_counting_or_repeating(self, hold):
+        low, end = self.late_boss_frames()
+        self.task.engaged_at = 1
+        self.task.boss_fight = True
+        self.capture.get_frame.return_value = low
+        self.task.next_frame.side_effect = [self.suisui] * 15 + end
+        with self.assertRaisesRegex(CombatStop, 'Echo appeared') as stop:
+            self.task.use_button(MuMuTouch(self.executor), SKILL, 'suisui', before=low, deadline=90)
+        self.assertEqual(stop.exception.outcome, 'Victory')
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
     def test_distant_enemy_needs_level_track_and_partial_gauge(self):
         frame = self.replay('distant_track', 718, 233)
         self.assertFalse(enemy_visible(frame))
@@ -578,6 +661,53 @@ class TestAndroidAutoCombat(AndroidCombatCase):
             self.assertGreaterEqual(self.task.next_frame.call_count, 3)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_confirmed_heavy_waits_for_delayed_prompt_clear_within_deadline(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        prompt = self.replay('heavy_obscured', 935, 476, enemy)
+        for deadline, count_expected, result_expected in ((90, 8, None), (1, 3, False), (90, 11, False)):
+            self.down.reset_mock()
+            self.up.reset_mock()
+            self.task.next_frame.reset_mock()
+            self.clock.side_effect = count(step=0.25)
+            self.task.next_frame.side_effect = [prompt] * 7 + [enemy] if result_expected is None else [prompt] * 15
+            result = self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', heavy=True,
+                                          before=prompt, deadline=deadline)
+            self.assertIs(result, result_expected)
+            self.assertEqual(self.task.next_frame.call_count, count_expected)
+            self.down.assert_called_once()
+            self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_missing_heavy_contact_ends_combo_only_after_same_team_recovers(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        prompt = self.replay('heavy_obscured', 935, 476, enemy)
+        self.assertTrue(hiyuki_heavy_ready(prompt))
+        self.capture.get_frame.return_value = prompt
+        self.task.next_frame.side_effect = [prompt, enemy, enemy, self.suisui]
+        touch = MuMuTouch(self.executor)
+        result = self.task.use_button(touch, ATTACK, 'hiyuki', before=prompt, heavy=True, deadline=90)
+        self.assertIs(result, False)
+        self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, 'charge unconfirmed'):
+            self.task.use_button(touch, ATTACK, 'hiyuki', before=prompt, heavy=True, deadline=90)
+        self.assertEqual(self.down.call_count, self.up.call_count)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_enhanced_attack_requires_a_fresh_contact_after_previous_ripple(self, hold):
+        enemy = self.replay('boss', 442, 35)
+        prompt = self.replay('heavy_obscured', 935, 476, enemy)
+        pulse = self.replay('pulse', 935, 476, enemy)
+        self.capture.get_frame.side_effect = [pulse, prompt, pulse]
+        self.task.next_frame.return_value = enemy
+        self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', before=pulse, heavy=True, deadline=90)
+        self.assertEqual(self.capture.get_frame.call_count, 3)
+        self.assertEqual(self.task.info['Confirmed combat inputs'], 1)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_disconnection_during_charge_releases_and_keeps_dialog(self, hold):
         dialog = screenshot('disconnected.png')
         self.capture.get_frame.return_value = dialog
@@ -663,6 +793,28 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.assertEqual(self.task.info['Confirmed switches'], 1)
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_dim_skill_after_hit_does_not_count_towards_switch_retry(self, hold):
+        enemy = self.replay('boss', 442, 35, self.suisui)
+        before = self.replay('suisui_before', 533, 600, enemy)
+        hit = self.replay('suisui_hit', 533, 600, enemy)
+        recovered = hit.copy()
+        recovered[600:675, 874:950] = before[600:675, 874:950]
+        self.task.engaged_at = 1
+        self.task.info_set('Confirmed switches', 1)
+        self.task.next_frame.side_effect = [hit, hit, recovered, recovered]
+        state = self.task.action_frame('suisui', 90, False, switching=True)
+        self.assertIs(state[0], recovered)
+        self.assertEqual(self.task.next_frame.call_count, 4)
+        self.task.next_frame.reset_mock()
+        # The first hit drains HP. The next frame is still stunned, with
+        # no further HP loss. A late switch beats the third recovery frame.
+        self.task.next_frame.side_effect = [before] * 3 + [hit, hit, recovered, recovered, self.lucilla]
+        self.task.change_character(MuMuTouch(self.executor), 0, 'suisui', 'lucilla', 90, False)
+        self.assertEqual(self.task.info['Confirmed switches'], 2)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hiyuki_waits_out_hit_before_switch_and_retry(self, hold):
         enemy = self.replay('boss', 442, 35)
         locked = self.replay('switch_locked', 780, 525, enemy)
@@ -723,6 +875,58 @@ class TestAndroidAutoCombat(AndroidCombatCase):
         self.down.assert_called_once()
         self.up.assert_called_once()
         self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_suisui_small_hit_requires_new_damage_and_both_controls_recovered(self, hold):
+        enemy = self.replay('boss', 442, 35, self.suisui)
+        before, hit, recovered = [self.replay('double_stun_' + name, 680, 470, enemy)
+                                  for name in ('before', 'hit', 'recovered')]
+        # A small hit is hidden in the digit noise of the whole-bar estimate.
+        # Neither disabled controls alone nor a pre-existing red strip suffices.
+        no_damage = hit.copy()
+        no_damage[678:683] = before[678:683]
+        old_damage = before.copy()
+        old_damage[678:683] = hit[678:683]
+        echo_lit = hit.copy()
+        echo_lit[470:557] = before[470:557]
+        partial = recovered.copy()
+        partial[470:557] = hit[470:557]
+        cases = ((before, no_damage, recovered, False), (old_damage, hit, recovered, False),
+                 (before, echo_lit, recovered, False), (before, hit, partial, False),
+                 (before, hit, recovered, True))
+        for start, disabled, after, interrupted in cases:
+            self.down.reset_mock()
+            self.up.reset_mock()
+            self.task.next_frame.reset_mock()
+            self.clock.side_effect = count(step=0.1)
+            self.capture.get_frame.return_value = disabled
+            self.task.next_frame.side_effect = [disabled] * 8 + [after] * 40
+            touch = MuMuTouch(self.executor)
+            if interrupted:
+                self.task.use_button(touch, SKILL, 'suisui', before=start, deadline=90)
+                self.assertEqual(self.task.next_frame.call_count, 10)
+            else:
+                with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+                    self.task.use_button(touch, SKILL, 'suisui', before=start, deadline=90)
+            self.down.assert_called_once()
+            self.up.assert_called_once()
+            self.assertEqual(self.task.info.get('Confirmed combat inputs', 0), 0)
+
+    def test_second_hit_during_recovery_only_extends_the_original_window_once(self):
+        enemy = self.replay('boss', 442, 35, self.suisui)
+        before, hit, recovered = [self.replay('double_stun_' + name, 680, 470, enemy)
+                                  for name in ('before', 'hit', 'recovered')]
+        second = self.replay('second_hit', 535, 676, hit)
+        # Reuse the double-stun controls with the second hit's deeper red
+        # trail. A repeated dark frame without fresh damage must still expire.
+        cases = ((second, 90, 12, 'interrupted'), (hit, 90, 12, 'unconfirmed'),
+                 (second, 2, 12, 'unconfirmed'), (second, 90, 20, 'unconfirmed'))
+        for next_hit, deadline, duration, expected in cases:
+            self.clock.side_effect = count(step=0.25)
+            self.task.next_frame.side_effect = [recovered] + [next_hit] * duration + [recovered, recovered]
+            result = self.task.wait_for_skill_feedback('suisui', before, hit, deadline, dimmed=hit)
+            self.assertEqual(result, expected)
+        self.down.assert_not_called()
 
     @patch.object(MuMuTouch, 'hold', return_value=None)
     def test_hit_interrupts_hiyuki_skill_without_replaying_or_counting(self, hold):
