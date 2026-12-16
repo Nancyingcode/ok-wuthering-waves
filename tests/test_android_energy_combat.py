@@ -5,8 +5,11 @@ import cv2
 
 from src.combat.AndroidEnergy import DODGE, Energy
 from src.combat.AndroidRotation import ATTACK, ECHO, LIBERATION, SKILL, STRATEGIES
+from src.combat.AndroidTeam import AndroidTeam
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask, AndroidFarmCombatTask, CombatInputUnconfirmed, CombatStop
+from src.task.AndroidDomainTask import AndroidDomainTask
+from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
 from tests.test_android_energy import energy_frame
@@ -31,9 +34,9 @@ class TestAndroidEnergyCombat(AndroidCombatCase):
 
     def test_intro_switch_with_recorded_team_and_energy_indicators(self):
         for member, outgoing, slot in (('lucilla', 'lucilla', 1), ('verina', 'suisui', 0)):
-            with self.subTest(member=member):
+            team = AndroidTeam(('hiyuki', member, 'suisui'))
+            with self.subTest(member=member), self.task.use_team(team):
                 self.task.info_clear()
-                self.task.rotation = ('hiyuki', member, 'suisui')
                 before = energy_frame(member + '_before', self.world)
                 after = energy_frame(member + '_after', self.world)
                 active, slots = self.task.team(before)
@@ -311,3 +314,84 @@ class TestAndroidEnergyCombat(AndroidCombatCase):
         farm.drops.assert_not_called()
         self.assertEqual(farm.info['Confirmed switches'], 1)
         self.assertEqual(farm.info['Confirmed liberations'], 1)
+
+    def test_previous_switches_do_not_verify_a_new_encounter(self):
+        self.task.info_set('Confirmed switches', 3)
+        self.task.reset_encounter()
+        self.task.engaged_at = 1
+        stunned = self.suisui.copy()
+        stunned[600:675, 874:950] = 0
+        self.assertFalse(self.task.switch_disabled(stunned, 'suisui'))
+        self.task.next_frame.return_value = self.suisui
+        self.task.change_character(self.touch, 1, 'hiyuki', 'suisui', 90, False)
+        self.assertTrue(self.task.switch_disabled(stunned, 'suisui'))
+        self.assertEqual(self.task.info['Confirmed switches'], 4)
+
+    def test_farm_fight_uses_card_liberation_and_scene_specific_victory(self):
+        boss = screenshot('combat_boss.png')
+        reward = screenshot('combat_result.png')[380:470, :1000]
+        second = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+        teams = [(AndroidTeam(), self.world, self.suisui, 278),
+                 (second, screenshot('combat_verina_upper.png'), screenshot('combat_verina_ready.png'), 186)]
+        for team, start, active, row in teams:
+            end = active.copy()
+            start[35:61, 442:846] = boss
+            active[35:61, 442:846] = boss
+            end[380:470, :1000] = reward
+            end[525:623, 780:878] = screenshot('combat_verina_spent.png')
+            for task_class, outcome, liberation in ((AndroidFarmEchoTask, 'Victory', True),
+                                                    (AndroidDomainTask, 'Disengaged', False)):
+                farm = task_class(self.executor, None)
+                farm.config = {'Use Liberation': liberation}
+                farm.sleep = Mock()
+                farm.next_frame = Mock(side_effect=[start] * 3 + [active] * 4 + [end] * 100)
+                self.down.reset_mock()
+                self.up.reset_mock()
+                self.clock.side_effect = count(step=0.2)
+                with self.subTest(task=task_class, team=team), farm.use_team(team), \
+                        patch('src.task.AndroidAutoCombatTask.resonance') as resonance, \
+                        self.assertRaises(CombatStop) as stop:
+                    farm.fight(self.touch, False)
+                self.assertEqual(stop.exception.outcome, outcome)
+                resonance.assert_not_called()
+                taps = [tap.args[3:] for tap in self.down.call_args_list]
+                self.assertEqual(taps[0], (1173, row))
+                self.assertEqual(taps.count(LIBERATION), int(liberation and team == second))
+                self.assertEqual(self.up.call_count, len(taps))
+                self.assertEqual(farm.info['Confirmed switches'], 1)
+
+    def test_second_team_keeps_each_scene_deadline_and_feedback(self):
+        second = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+        start = screenshot('combat_verina_upper.png')
+        active = screenshot('combat_verina_ready.png')
+        for task_class, seconds, loss in ((AndroidAutoCombatTask, 90, 5), (AndroidFarmEchoTask, 120, 8),
+                                          (AndroidDomainTask, 180, 8)):
+            task = task_class(self.executor, None)
+            task.config = {'Use Liberation': True}
+            task.sleep = Mock()
+            task.next_frame = Mock(return_value=active)
+            task.drops = Mock(return_value={'Boss reward appeared'})
+            task.log_info = Mock()
+            with self.subTest(task=task_class), task.use_team(second), \
+                    patch('src.task.AndroidAutoCombatTask.concerto', return_value=Energy.UNKNOWN) as concerto, \
+                    patch('src.task.AndroidAutoCombatTask.resonance', return_value=Energy.NOT_READY) as resonance:
+                self.assertEqual((task.combat_seconds, task.target_loss_seconds), (seconds, loss))
+                task.engaged_at = 1
+                task.boss_fight = True
+                task.change_character(self.touch, 0, 'hiyuki', 'verina', seconds, False, before=start)
+                spent = active.copy()
+                spent[525:623, 780:878] = screenshot('combat_verina_spent.png')
+                task.next_frame.return_value = spent
+                if task_class is AndroidAutoCombatTask:
+                    with self.assertRaisesRegex(CombatStop, 'Boss reward appeared'):
+                        task.cast_liberation(self.touch, 'verina', seconds)
+                    self.assertTrue(concerto.called and resonance.called)
+                else:
+                    task.cast_liberation(self.touch, 'verina', seconds)
+                    concerto.assert_not_called()
+                    resonance.assert_not_called()
+                    task.drops.assert_not_called()
+                    self.assertFalse(task.dodge(self.touch, 'verina', seconds))
+                self.assertEqual(task.info['Confirmed switches'], 1)
+                self.assertEqual(task.info['Confirmed liberations'], 1)
+                self.assertFalse(self.touch.active)

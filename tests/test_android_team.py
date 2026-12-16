@@ -1,9 +1,9 @@
 from itertools import count
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from src.combat.AndroidRotation import DEFAULT_ROTATION, STRATEGIES
-from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, configured_rotation
+from src.combat.AndroidRotation import DEFAULT_ROTATION, DEFAULT_TEAM, STRATEGIES
+from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidDomainTask import AndroidDomainTask
@@ -33,21 +33,106 @@ class TestAndroidTeam(AndroidCombatCase):
         self.assertEqual(Path(self.task.config.config_file).parent.name, folder)
         return self.task.config
 
-    def test_old_config_is_migrated_per_instance_and_farm_cards_stay_fixed(self):
+    def test_old_config_is_migrated_per_instance(self):
         first = self.load_settings('instance1', {'Practice one rotation': True})
         second = self.load_settings('instance2', {ORDER_KEY: '1 → 2 → 3'})
         self.assertTrue(first['Practice one rotation'])
         self.assertFalse(second['Practice one rotation'])
-        self.assertEqual(configured_rotation(first), ('hiyuki', 'suisui', 'lucilla'))
-        self.assertEqual(configured_rotation(second), ('hiyuki', 'lucilla', 'suisui'))
+        self.assertEqual(configured_team(first).rotation, ('hiyuki', 'suisui', 'lucilla'))
+        self.assertEqual(configured_team(second).rotation, ('hiyuki', 'lucilla', 'suisui'))
         for key in TEAM_SLOTS:
             self.assertEqual(set(self.task.config_type[key]['options']), set(STRATEGIES))
+
+    def test_team_snapshot_distinguishes_slots_from_rotation(self):
+        settings = dict(self.task.default_config)
+        original = configured_team(settings)
+        settings[TEAM_SLOTS[1]] = 'verina'
+        settings[ORDER_KEY] = '1 → 2 → 3'
+        second = configured_team(settings)
+        self.assertEqual(original.slots, DEFAULT_TEAM)
+        self.assertEqual(original.rotation, DEFAULT_ROTATION)
+        self.assertEqual(second.slots, ('hiyuki', 'verina', 'suisui'))
+        self.assertEqual(second.order, (1, 2, 3))
+        self.assertEqual(second.rotation, second.slots)
+        with self.assertRaises(ValueError):
+            AndroidTeam(DEFAULT_TEAM, (True, 3, 2))
+
+    def test_farm_scope_checks_both_teams_without_changing_card(self):
+        second = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+        frame = screenshot('combat_verina_upper.png')
         for task_class in (AndroidFarmEchoTask, AndroidDomainTask):
             farm = task_class(self.executor, None)
-            self.assertEqual(farm.rotation, DEFAULT_ROTATION)
-            for key in (*TEAM_SLOTS, ORDER_KEY):
-                self.assertNotIn(key, farm.default_config)
-                self.assertNotIn(key, farm.config_type)
+            farm.config = {**farm.default_config, 'Use Liberation': False}
+            saved = dict(farm.config)
+            self.assertEqual(configured_team(saved), AndroidTeam())
+            with self.assertRaisesRegex(RuntimeError, 'visible team'), farm.use_team(second):
+                self.assertTrue(farm.ready(frame))
+                self.assertEqual(farm.team(frame)[0], 'hiyuki')
+                farm.ready(self.world)
+            self.assertEqual(farm.config, saved)
+            self.assertTrue(farm.ready(self.world))
+            self.assertEqual(farm.lineup, AndroidTeam())
+            farm.config[TEAM_SLOTS[1]] = 'bad'
+            with self.assertRaises(ValueError), farm.use_team():
+                self.fail('Broken standalone settings accepted')
+            with farm.use_team(second):
+                self.assertTrue(farm.ready(frame))
+                self.assertFalse(farm.config['Use Liberation'])
+            self.assertEqual(farm.config[TEAM_SLOTS[1]], 'bad')
+            for invalid in (False, {}, AndroidTeam(DEFAULT_TEAM, (1, 2, 3)), AndroidTeam(second.slots)):
+                with self.assertRaises(ValueError), farm.use_team(invalid):
+                    self.fail('Unverified farming team accepted')
+        self.down.assert_not_called()
+
+    def test_explicit_team_only_applies_to_this_run(self):
+        second = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+        self.task.next_frame.side_effect = [screenshot('combat_verina_upper.png')] * 2 + [self.suisui]
+        saved = dict(self.task.config)
+        with self.assertRaisesRegex(RuntimeError, 'visible team'):
+            self.task.run(team=second)
+        self.down.assert_called_once_with(42, 0, 1, 1173, 186)
+        self.up.assert_called_once()
+        self.assertEqual(self.task.config, saved)
+        self.assertTrue(self.task.ready(self.world))
+        self.assertIsNone(self.task.last_frame)
+
+    def test_farm_first_switch_rechecks_hidden_member_every_fight(self):
+        second = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+        for task_class in (AndroidFarmEchoTask, AndroidDomainTask):
+            farm = task_class(self.executor, None)
+            farm.sleep = Mock()
+            farm.config = {'Use Liberation': False}
+            farm.info_set('Confirmed switches', 3)
+            farm.info_set('Boss defeats', 1)
+            with farm.use_team(second):
+                for _ in range(2):
+                    self.down.reset_mock()
+                    self.up.reset_mock()
+                    farm.engaged_at = 1
+                    farm.boss_fight = True
+                    farm.skipped_inputs = 2
+                    farm.previous_drops.add('Echo appeared')
+                    farm.initial_boss_highlights = farm.last_boss_highlights = farm.liberation_highlights = self.world
+                    # Lucilla is hidden where Verina is expected. Suisui's
+                    # arrival exposes her before any attack can be issued.
+                    blade = self.transformed()
+                    blade[35:61, 442:846] = screenshot('combat_boss.png')
+                    farm.next_frame = Mock(side_effect=[blade, blade, self.lucilla, self.suisui])
+                    with self.assertRaisesRegex(RuntimeError, 'visible team'):
+                        farm.fight(MuMuTouch(self.executor), True)
+                    self.down.assert_called_once_with(42, 0, 1, 1173, 278)
+                    self.up.assert_called_once()
+                    self.assertIsNone(farm.engaged_at)
+                    self.assertFalse(farm.boss_fight)
+                    self.assertFalse(farm.previous_drops)
+                    self.assertIsNone(farm.initial_boss_highlights)
+                    self.assertIsNone(farm.last_boss_highlights)
+                    self.assertIsNone(farm.liberation_highlights)
+                    self.assertEqual(farm.skipped_inputs, 0)
+                    self.assertEqual(farm.info['Boss defeats'], 1)
+                    self.assertEqual(farm.info['Confirmed switches'], 3)
+                    self.assertNotIn('Confirmed combat inputs', farm.info)
+            self.assertIsNone(farm.last_frame)
 
     def test_invalid_selections_never_reach_ipc_even_after_config_load(self):
         invalid = [{TEAM_SLOTS[0]: 'hiyuki'}, {**self.task.default_config, TEAM_SLOTS[1]: 'suisui'}]

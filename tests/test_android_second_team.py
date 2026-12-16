@@ -2,7 +2,7 @@ from itertools import count
 from unittest.mock import Mock, call, patch
 
 from src.combat.AndroidRotation import ATTACK, ECHO, LIBERATION, SKILL, STRATEGIES, skill_cooldown
-from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, configured_rotation
+from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, configured_team
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask, visible_hp, zero_hp
 from tests.test_android_combat import AndroidCombatCase
@@ -71,7 +71,7 @@ class TestAndroidSecondTeam(AndroidCombatCase):
         self.assertFalse(zero_hp(frame))
 
     def test_verina_hit_on_last_retry_sample_while_skill_is_cooling(self):
-        self.task.rotation = configured_rotation(self.task.config)
+        self.enterContext(self.task.use_team(configured_team(self.task.config)))
         self.task.engaged_at = 1
         self.task.info_set('Confirmed switches', 1)
         ready = self.frames['verina']
@@ -91,7 +91,7 @@ class TestAndroidSecondTeam(AndroidCombatCase):
         self.up.assert_called_once()
 
     def test_portrait_outline_offset_and_occlusion(self):
-        self.task.rotation = configured_rotation(self.task.config)
+        self.enterContext(self.task.use_team(configured_team(self.task.config)))
         frame = self.frames['hiyuki']
         frame[145:320, 1110:1220] = screenshot('combat_verina_intro.png')
         self.assertEqual(self.task.team(frame), ('hiyuki', {'verina': 0, 'suisui': 1}))
