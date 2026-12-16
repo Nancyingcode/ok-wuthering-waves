@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop, enemy_visible
-from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask, echo_direction
+from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask, PickupLayoutUnconfirmed, echo_direction
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
 
@@ -334,11 +334,12 @@ class TestAndroidFarmEcho(AndroidCombatCase):
             t.confirm_absorption()
         t.click_box.assert_not_called()
 
-    def setup_farm(self, *, mock_collect=True):
+    def setup_farm(self, *, mock_collect=True, mock_retreat=True):
         t = self.task
         t.travel = Mock()
         t.approach = Mock()
-        t.return_to_nexus = Mock()
+        if mock_retreat:
+            t.return_to_nexus = Mock()
 
         def win(touch, practice):
             t.boss_fight = True
@@ -348,6 +349,242 @@ class TestAndroidFarmEcho(AndroidCombatCase):
         if mock_collect:
             t.collect = Mock(side_effect=[True, False])
         return t
+
+    def faded_prompt(self, team=SECOND_TEAM):
+        # Reproduce bright edges on two independent real faces without
+        # retaining the account's original full-screen capture.
+        prompt = self.pickup_frames()[2]
+        hud = screenshot('combat_verina_upper.png' if team == SECOND_TEAM else 'world.png')
+        prompt[150:325, 1100:] = hud[150:325, 1100:]
+        prompt[660:700, 490:785] = hud[660:700, 490:785]
+        prompt[:160, :205] = screenshot('wanji_spawn.png')[:160, :205]
+        gold = (145, 215, 249)
+        prompt[258:302, 1135:1143] = gold
+        if team == SECOND_TEAM:
+            prompt[166:210, 1130:1136] = prompt[166:210, 1165:1171] = gold
+        else:
+            prompt[166:210, 1136:1144] = gold
+        return prompt
+
+    def test_pickup_only_face_match_and_normal_return_with_hidden_minimap(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        t.ocr = Mock(return_value=[SimpleNamespace(name='万匣牢·朽躯')])
+        for team in (AndroidTeam(), SECOND_TEAM):
+            with self.subTest(team=team):
+                prompt = self.faded_prompt(team)
+                home = screenshot('combat_verina_upper.png' if team == SECOND_TEAM else 'world.png')
+                with t.use_team(team):
+                    self.assertFalse(t.ready(prompt))
+                    self.assertFalse(t.pickup_team(prompt))
+                    self.assertTrue(t.ready(home))
+                    self.assertFalse(t.wanji_marker(home))
+                t.click = Mock()
+                t.click_box.reset_mock()
+                t.next_frame.side_effect = [prompt, prompt.copy(), home, home, screenshot('combat_map.png'),
+                                            screenshot('nexus.png'), home]
+                report = t.run(team=team)
+                self.assertEqual(report['Echoes absorbed'], 1)
+                self.assertEqual(report['Combat result'], 'Victory')
+                self.assertEqual(report['Retreat'], 'Returned to Resonance Nexus')
+                t.click.assert_called_once_with(126, 93, after_sleep=1)
+                self.assertEqual([c.args[0].name for c in t.click_box.call_args_list],
+                                 ['absorb', 'map_nexus', 'fast_travel'])
+                self.assertIsNone(t._pickup_touch)
+
+    def test_invalid_reserves_on_either_frame_never_authorize_absorption(self):
+        t = self.setup_farm(mock_collect=False)
+        prompt = self.faded_prompt()
+        duplicate = prompt.copy()
+        duplicate[258:302, 1125:1205] = duplicate[166:210, 1125:1205]
+        empty = prompt.copy()
+        empty[306:310, 1121:1204] = 0
+        obscured = prompt.copy()
+        obscured[269:291, 1146:1167] = 0
+        face_only = prompt.copy()
+        face_only[166:210, 1125:1205] = 0
+        face_only[177:199, 1140:1161] = prompt[177:199, 1140:1161]
+        ambiguous = prompt.copy()
+        lucilla = self.features.get_feature_by_name(prompt, 'team_lucilla')
+        ambiguous[177:199, 1172:1193] = lucilla.mat[11:33, 10:31]
+        for name, bad in (('duplicate', duplicate), ('no HP', empty), ('obscured', obscured),
+                          ('face alone', face_only), ('two faces in one row', ambiguous)):
+            for frames in ([bad], [prompt, bad]):
+                with self.subTest(case=name, sample=len(frames)):
+                    t.next_frame = Mock(side_effect=frames)
+                    with self.assertRaises(PickupLayoutUnconfirmed):
+                        t.run(count=2, team=SECOND_TEAM)
+                    self.assertEqual(t.next_frame.call_count, len(frames))
+                    self.assertEqual(t.report['Boss defeats'], 1)
+                    self.assertEqual(t.report['Echoes absorbed'], 0)
+                    t.click_box.assert_not_called()
+                    self.down.assert_not_called()
+
+    def test_wrong_faded_team_never_authorizes_pickup_or_retreat(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        t.click = Mock()
+        t.next_frame.return_value = self.faded_prompt(AndroidTeam())
+        with self.assertRaisesRegex(RuntimeError, 'visible team'):
+            t.run(team=SECOND_TEAM)
+        t.click.assert_not_called()
+        t.click_box.assert_not_called()
+
+    def test_faded_prompt_requires_fresh_reward_on_both_frames(self):
+        t = self.setup_farm(mock_collect=False)
+        prompt = self.faded_prompt()
+        missing = prompt.copy()
+        missing[535:600, 625:690] = self.world[535:600, 625:690]
+        for frames in ([missing], [prompt, missing]):
+            t.next_frame.side_effect = frames
+            self.assertEqual(t.run(team=SECOND_TEAM)['End reason'], 'New pickup reward unconfirmed')
+        t.next_frame.side_effect = [prompt, prompt.copy()]
+        with patch('src.task.AndroidFarmEchoTask.monotonic', side_effect=[0, 84]):
+            self.assertEqual(t.run(team=SECOND_TEAM)['End reason'], 'Absorb prompt expired')
+        t.next_frame.side_effect = [prompt]
+        t.fight.side_effect = self.win_with_old_marker
+        self.assertEqual(t.run(team=SECOND_TEAM)['End reason'], 'Pre-existing drop during pickup')
+        t.click_box.assert_not_called()
+        t.return_to_nexus.assert_not_called()
+
+    def win_with_old_marker(self, touch, practice):
+        self.task.boss_fight = True
+        self.task.previous_drops.add('Boss reward appeared')
+        raise CombatStop('Victory', 'Echo appeared')
+
+    def test_changed_target_or_contacts_block_absorb_and_map(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        prompt = self.faded_prompt()
+        blocked = prompt.copy()
+        blocked[166:210, 1125:1205] = 0
+        t.click = Mock()
+        for phase, first in (('absorb', prompt), ('retreat', blocked)):
+            for fault in ('target', 'handle', 'contact'):
+                with self.subTest(phase=phase, fault=fault):
+                    self.ipc.connect_id = 42
+                    self.manager.verify_target.side_effect = None
+
+                    def frames():
+                        yield first
+                        if fault == 'target':
+                            self.manager.verify_target.side_effect = RuntimeError('wrong target')
+                        elif fault == 'handle':
+                            self.ipc.connect_id = 43
+                        else:
+                            t._pickup_touch.active.add(1)
+                        yield prompt
+
+                    t.next_frame.side_effect = frames()
+                    if phase == 'retreat':
+                        with self.assertRaises(PickupLayoutUnconfirmed):
+                            t.run(team=SECOND_TEAM)
+                        self.assertIn('Unconfirmed', t.report['Retreat'])
+                    elif fault == 'contact':
+                        self.assertIn('Active contact', t.run(team=SECOND_TEAM)['End reason'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'wrong target|connection changed'):
+                            t.run(team=SECOND_TEAM)
+                    t.click.assert_not_called()
+                    t.click_box.assert_not_called()
+                    self.assertIsNone(t._pickup_touch)
+
+    def test_pre_tap_layout_failure_retreats_once_preserving_error(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        prompt = self.faded_prompt()
+        blocked = prompt.copy()
+        blocked[166:210, 1125:1205] = 0
+        blocked[306:310, 1121:1204] = 0
+        t.next_frame.side_effect = [prompt, blocked, blocked, screenshot('combat_map.png'),
+                                    screenshot('nexus.png'), screenshot('combat_verina_upper.png')]
+        t.click = Mock()
+        with self.assertRaises(PickupLayoutUnconfirmed) as caught:
+            t.run(count=2, team=SECOND_TEAM)
+        self.assertEqual(t.report['End reason'], str(caught.exception))
+        self.assertEqual(t.report['Retreat'], 'Returned to Resonance Nexus')
+        self.assertEqual(t.report['Combat result'], 'Unknown')
+        self.assertEqual(t.report['Echoes absorbed'], 0)
+        t.travel.assert_called_once()
+        t.fight.assert_called_once()
+        t.click.assert_called_once_with(126, 93, after_sleep=1)
+        self.assertEqual([c.args[0].name for c in t.click_box.call_args_list], ['map_nexus', 'fast_travel'])
+        self.down.assert_not_called()
+
+    def test_independent_retreat_rejects_unproven_world_and_controls(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        blocked = self.faded_prompt()
+        blocked[166:210, 1125:1205] = 0
+        elsewhere = blocked.copy()
+        elsewhere[:160, :205] = 0
+        timed = blocked.copy()
+        timed[80:125, 550:750] = screenshot('domain_wave.png')[80:125, 550:750]
+        covered = blocked.copy()
+        covered[470:550, 1100:1180] = 0
+        t.click = Mock()
+        for frame in (elsewhere, timed, covered, self.world, self.faded_prompt(AndroidTeam()),
+                      screenshot('world_pad.png'), screenshot('disconnect.png'), screenshot('unconscious.png'), None):
+            t.next_frame.side_effect = [blocked] + [frame] * 12
+            with self.assertRaises(PickupLayoutUnconfirmed):
+                t.run(count=2, team=SECOND_TEAM)
+            self.assertIn('Unconfirmed', t.report['Retreat'])
+            t.click.assert_not_called()
+            t.click_box.assert_not_called()
+        self.down.assert_not_called()
+
+    def test_map_and_nexus_must_be_confirmed_without_losing_pickup_error(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        blocked = self.faded_prompt()
+        blocked[166:210, 1125:1205] = 0
+        for frames, buttons in (([blocked], []), ([screenshot('combat_map.png'), screenshot('wanji_travel.png')],
+                                                 ['map_nexus'])):
+            t.click = Mock()
+            t.click_box.reset_mock()
+            t.next_frame.side_effect = [blocked, blocked, *frames]
+            with self.assertRaises(PickupLayoutUnconfirmed) as caught:
+                t.run(team=SECOND_TEAM)
+            self.assertEqual(t.report['End reason'], str(caught.exception))
+            self.assertIn('not confirmed', t.report['Retreat'])
+            t.click.assert_called_once()
+            self.assertEqual([c.args[0].name for c in t.click_box.call_args_list], buttons)
+
+    def test_receipt_errors_never_allow_map_or_reentry(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        t.click = Mock()
+        prompt = self.faded_prompt()
+        for error in (CombatStop('Low HP', 'Red health bar'), CombatInputUnconfirmed('input'),
+                      PickupLayoutUnconfirmed('layout')):
+            with self.subTest(error=error):
+                t.confirm_absorption = Mock(side_effect=error)
+                t.click_box.reset_mock()
+                t.travel.reset_mock()
+                t.next_frame.side_effect = [prompt, prompt.copy(), prompt]
+                if isinstance(error, CombatStop):
+                    t.run(count=2, team=SECOND_TEAM)
+                else:
+                    with self.assertRaises(type(error)):
+                        t.run(count=2, team=SECOND_TEAM)
+                self.assertEqual(t.report['End reason'], str(error))
+                self.assertEqual(t.report['Echoes absorbed'], 0)
+                self.assertNotIn('Retreat', t.report)
+                t.travel.assert_called_once()
+                t.click_box.assert_called_once()
+                self.assertEqual(t.click_box.call_args.args[0].name, 'absorb')
+                t.click.assert_not_called()
+
+    def test_last_trip_cannot_inherit_previous_retreat_or_retry_a_tap(self):
+        t = self.setup_farm(mock_collect=False, mock_retreat=False)
+        t.click = Mock()
+        prompt = self.faded_prompt()
+        home = screenshot('combat_verina_upper.png')
+        t.next_frame.side_effect = [prompt, prompt.copy(), home, screenshot('combat_map.png'),
+                                    screenshot('nexus.png'), home, prompt, prompt.copy()]
+        t.confirm_absorption = Mock(side_effect=[True, CombatStop('Unknown', 'Absorption unconfirmed')])
+        report = t.run(count=3, team=SECOND_TEAM)
+        self.assertEqual(report['Boss defeats'], 2)
+        self.assertEqual(report['Echoes absorbed'], 1)
+        self.assertNotIn('Retreat', report)
+        self.assertEqual(report['End reason'], 'Absorption unconfirmed')
+        self.assertEqual(t.fight.call_count, 2)
+        self.assertEqual([c.args[0].name for c in t.click_box.call_args_list],
+                         ['absorb', 'map_nexus', 'fast_travel', 'absorb'])
+        t.click.assert_called_once()
 
     def test_count_defeats_separately_from_drops_and_reset(self):
         t = self.setup_farm()
