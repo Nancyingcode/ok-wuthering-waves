@@ -78,6 +78,10 @@ class TestPlatformSwitch(unittest.TestCase):
         self.switch = self.globals.platform_switch
 
     def test_round_trip_restores_pc_and_preserves_instance_settings(self):
+        from src.gui.CharacterCodeTab import CharacterCodeTab
+
+        code_page = CharacterCodeTab()
+        self.window.stackedWidget.addWidget(code_page)
         self.switch.index.setValue(4)
         self.switch.mode.setCurrentIndex(1)
         self.assertFalse(self.switch.isEnabled())
@@ -92,6 +96,7 @@ class TestPlatformSwitch(unittest.TestCase):
         self.future.set_result(android)
         self.assertEqual(self.switch.mode.currentIndex(), 1)
         self.assertFalse(self.pc_page.isEnabled())
+        self.assertTrue(code_page.isEnabled())
         self.assertIs(self.executor.device_manager, android)
         self.assertIs(self.og.ok.device_manager, android)
         self.assertEqual(android.get_preferred_capture(), 'ipc')
@@ -135,6 +140,7 @@ class TestPlatformSwitch(unittest.TestCase):
         self.error.assert_not_called()
         self.assertIsNone(android.capture_method)
         self.assertTrue(self.pc_page.isEnabled())
+        self.assertTrue(code_page.isEnabled())
         self.assertIs(self.executor.device_manager, self.pc)
         self.assertIs(self.executor.feature_set, self.features)
         self.assertIs(self.executor.onetime_tasks, self.tasks)

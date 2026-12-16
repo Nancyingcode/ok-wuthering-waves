@@ -2553,3 +2553,21 @@ msgstr "상시 자동 전투"
 
 msgid "Use the single encounter team and Liberation settings in the open world."
 msgstr "오픈 월드에서 단일 전투의 파티 및 공명 해방 설정을 사용합니다."
+
+msgid "Cloud Android"
+msgstr "클라우드 Android"
+
+msgid "Use cloud Android team code"
+msgstr "클라우드 Android 팀 코드 사용"
+
+msgid "Enable team code in Single encounter auto combat to practice or fight."
+msgstr "단일 자동 전투에서 팀 코드를 켜면 연습하거나 전투할 수 있습니다."
+
+msgid "Select the matching platform before importing this team."
+msgstr "가져오기 전에 팀에 맞는 플랫폼을 선택하세요."
+
+msgid "Only run trusted Python. It has full application access."
+msgstr "Python은 앱의 모든 권한을 가집니다. 신뢰하는 코드만 실행하세요."
+
+msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
+msgstr "캐릭터 코드에서 이 팀의 신뢰할 수 있는 로컬 Python을 실행합니다. 연습에서는 공명 해방을 사용하지 않습니다."

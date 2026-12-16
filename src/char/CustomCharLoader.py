@@ -6,6 +6,10 @@ import re
 import shutil
 import tempfile
 import zipfile
+from dataclasses import dataclass
+from enum import Enum
+from functools import wraps
+from threading import RLock
 from pathlib import Path
 
 from ok import Logger
@@ -46,7 +50,55 @@ def get_english_char_name(char_cls_or_name):
     return CHARACTER_DISPLAY_NAMES.get(class_name, class_name)
 
 
+class TeamPlatform(Enum):
+    PC = ("pc", "native")
+    CLOUD_ANDROID = ("android", "cloud")
+    ANDROID = ("android", "native")
+    CLOUD_PC = ("pc", "cloud")
+
+
+@dataclass(frozen=True)
+class CloudTeam:
+    members: tuple[str, ...]
+
+    def __post_init__(self):
+        from src.combat.android_char import CHARACTERS
+
+        supported = all(isinstance(name, str) and name in CHARACTERS for name in self.members)
+        if len(self.members) != 3 or not supported:
+            raise ValueError("Invalid cloud Android team")
+        object.__setattr__(self, "members", normalize_team(self.members))
+
+    def __len__(self):
+        return len(self.members)
+
+    def __iter__(self):
+        return iter(self.members)
+
+
+def platform_team(team, platform):
+    if platform == TeamPlatform.CLOUD_ANDROID:
+        return CloudTeam(tuple(team))
+    if platform == TeamPlatform.PC and not isinstance(team, CloudTeam):
+        return normalize_team(team)
+    raise ValueError("Unsupported team platform")
+
+
+# Saving a team replaces multiple files. A combat snapshot must see one revision.
+_team_lock = RLock()
+
+
+def team_transaction(function):
+    @wraps(function)
+    def locked(*args, **kwargs):
+        with _team_lock:
+            return function(*args, **kwargs)
+    return locked
+
+
 def normalize_team(team):
+    if isinstance(team, CloudTeam):
+        return team
     class_names = sorted({_get_class_name(char) for char in team}, key=str.casefold)
     if len(class_names) != 3:
         raise ValueError("A team must contain 3 different characters")
@@ -54,11 +106,16 @@ def normalize_team(team):
 
 
 def get_team_key(team):
-    return "__".join(normalize_team(team))
+    key = "__".join(normalize_team(team))
+    return "android/cloud/" + key if isinstance(team, CloudTeam) else key
 
 
-def get_custom_team_root(create=False):
+def get_custom_team_root(create=False, platform=TeamPlatform.PC):
     folder = Path(Config.config_folder) / CUSTOM_TEAM_FOLDER
+    if platform == TeamPlatform.CLOUD_ANDROID:
+        folder = folder.joinpath(*platform.value)
+    elif platform != TeamPlatform.PC:
+        raise ValueError("Unsupported team platform")
     if create:
         folder.mkdir(parents=True, exist_ok=True)
     return folder
@@ -78,23 +135,44 @@ def get_team_char_file(team, char_cls_or_name):
     return get_custom_team_folder(team) / f"{class_name}.py"
 
 
+def _set_cloud_identity(manifest, team):
+    # Old PC importers ignore extra fields but require a string for "team".
+    manifest.update(schema_version=2, api_version=1, platform="android", client="cloud", team=list(team))
+
+
+def validate_cloud_manifest(manifest, team):
+    expected = {}
+    _set_cloud_identity(expected, team)
+    for field, value in expected.items():
+        actual = manifest.get(field)
+        if type(actual) is not type(value) or actual != value:
+            raise ValueError(f"Invalid cloud Android {field}")
+    if not isinstance(manifest.get("version"), str) or not manifest["version"].strip():
+        raise ValueError("Invalid cloud Android version")
+
+
 def _default_team_manifest(team):
     english_names = sorted((get_english_char_name(name) for name in normalize_team(team)), key=str.casefold)
-    return {
+    manifest = {
         "name": ", ".join(english_names),
         "description": "",
         "author": "",
         "version": "",
         "team": ", ".join(english_names),
     }
+    if isinstance(team, CloudTeam):
+        _set_cloud_identity(manifest, team)
+        manifest["version"] = "1.0.0"
+    return manifest
 
 
+@team_transaction
 def create_custom_team(team):
     class_names = normalize_team(team)
     folder = get_custom_team_folder(class_names)
     if folder.exists():
         raise ValueError("This team already exists")
-    classes = _registered_char_classes()
+    classes = _classes_for_team(class_names)
     missing = [name for name in class_names if name not in classes]
     if missing:
         raise ValueError(f"Unknown character: {missing[0]}")
@@ -114,6 +192,7 @@ def create_custom_team(team):
     return folder
 
 
+@team_transaction
 def delete_custom_team(team):
     class_names = normalize_team(team)
     folder = get_custom_team_folder(class_names)
@@ -124,8 +203,8 @@ def delete_custom_team(team):
     return folder
 
 
-def list_custom_teams():
-    root = get_custom_team_root()
+def list_custom_teams(platform=TeamPlatform.PC):
+    root = get_custom_team_root(platform=platform)
     try:
         if not root.exists():
             return []
@@ -139,7 +218,7 @@ def list_custom_teams():
             if not folder.is_dir():
                 continue
             class_names = tuple(folder.name.split("__"))
-            class_names = normalize_team(class_names)
+            class_names = platform_team(class_names, platform)
             if all((folder / f"{name}.py").is_file() for name in class_names):
                 teams.append(class_names)
         except ValueError:
@@ -156,6 +235,7 @@ def read_team_char_code(team, char_cls):
     return read_builtin_char_code(char_cls)
 
 
+@team_transaction
 def save_team_char_code(team, char_cls, code):
     class_names = normalize_team(team)
     class_name = _get_class_name(char_cls)
@@ -333,6 +413,7 @@ def changed_import_members(team, codes):
     return changed
 
 
+@team_transaction
 def save_team_code_as_import(team, codes):
     """Save `codes` ({class name: code}) and make the whole team's current code its imported code.
 
@@ -344,6 +425,7 @@ def save_team_code_as_import(team, codes):
     _write_team_code(class_names, {name: snapshot[name] for name in codes}, snapshot, TEAM_CODE_MODE_IMPORT)
 
 
+@team_transaction
 def switch_team_code_mode(team, target):
     """Switch a team that owns imported code to `target` as one unit."""
     if target not in (TEAM_CODE_MODE_IMPORT, TEAM_CODE_MODE_BUILTIN):
@@ -359,7 +441,7 @@ def switch_team_code_mode(team, target):
     _write_team_code(class_names, codes, mode=target)
 
 
-def switch_all_teams_code_mode(target):
+def switch_all_teams_code_mode(target, platform=TeamPlatform.PC):
     """Switch every team that owns imported code to `target`.
 
     Teams whose current code neither side keeps are skipped as well, switching
@@ -369,7 +451,7 @@ def switch_all_teams_code_mode(target):
     if target not in (TEAM_CODE_MODE_IMPORT, TEAM_CODE_MODE_BUILTIN):
         raise ValueError(f"Unsupported code mode: {target}")
     switched, already, drifted, failed = [], [], [], []
-    for team in list_custom_teams():
+    for team in list_custom_teams(platform):
         class_names = normalize_team(team)
         try:
             state = team_code_state(class_names)
@@ -389,14 +471,22 @@ def switch_all_teams_code_mode(target):
     return {"target": target, "switched": switched, "already": already, "drifted": drifted, "failed": failed}
 
 
+def _classes_for_team(team):
+    if isinstance(team, CloudTeam):
+        from src.combat.android_char import CHARACTERS
+        return CHARACTERS
+    return _registered_char_classes()
+
+
 def _team_char_classes(class_names):
-    char_classes = _registered_char_classes()
+    char_classes = _classes_for_team(class_names)
     missing = [name for name in class_names if name not in char_classes]
     if missing:
         raise ValueError(f"Unknown character: {missing[0]}")
     return {name: char_classes[name] for name in class_names}
 
 
+@team_transaction
 def _write_team_code(team, codes, import_codes=None, mode=None):
     """Write the code of a whole team as one unit.
 
@@ -470,6 +560,12 @@ def load_team_char_class(char_cls, team):
 
 
 def _load_team_char_class_from_file(char_cls, team, path):
+    if isinstance(team, CloudTeam):
+        # The editor validates source without running it. Only the encounter
+        # loader executes the whole snapshot and checks the resolved classes.
+        from src.combat.android_char import validate_source
+        validate_source(path.read_text(encoding="utf-8"), char_cls.__name__)
+        return char_cls
     team_key = get_team_key(team)
     cache_key = (team_key, char_cls.__name__)
     stat = path.stat()
@@ -499,6 +595,8 @@ def export_custom_team(team, destination, name, description, author, version, al
     manifest["team"] = ", ".join(sorted(
         (get_english_char_name(class_name) for class_name in class_names), key=str.casefold
     ))
+    if isinstance(class_names, CloudTeam):
+        _set_cloud_identity(manifest, class_names)
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     safe_name = re.sub(r'[<>:"/\\|?*]+', "_", normalized_name).strip(" .") or "team"
@@ -512,13 +610,37 @@ def export_custom_team(team, destination, name, description, author, version, al
         archive.writestr(TEAM_MANIFEST_FILE, json.dumps(manifest, ensure_ascii=False, indent=2))
         for class_name in class_names:
             if not folder.is_dir():
-                archive.writestr(f"{class_name}.py", read_builtin_char_code(_registered_char_classes()[class_name]))
+                archive.writestr(f"{class_name}.py", read_builtin_char_code(_classes_for_team(class_names)[class_name]))
             else:
                 code_path = get_team_import_file(class_names, class_name) if imported else folder / f"{class_name}.py"
                 if not code_path.is_file():
                     raise ValueError(f"Missing code for {get_english_char_name(class_name)}")
                 archive.write(code_path, f"{class_name}.py")
     return archive_path
+
+
+def _archive_team(manifest):
+    if not isinstance(manifest, dict):
+        raise ValueError("Invalid team.json")
+    identity = manifest.get("platform", "pc"), manifest.get("client", "native")
+    if identity == TeamPlatform.CLOUD_ANDROID.value:
+        if not isinstance(manifest.get("team"), list):
+            raise ValueError("Invalid cloud Android team")
+        team = CloudTeam(tuple(manifest["team"]))
+        validate_cloud_manifest(manifest, team)
+        return team
+    if identity != TeamPlatform.PC.value:
+        raise ValueError("Unsupported team platform")
+    if not isinstance(manifest.get("team"), str):
+        raise ValueError("team.json requires a non-empty team")
+    english_names = [name.strip() for name in manifest["team"].split(",") if name.strip()]
+    if english_names != sorted(english_names, key=str.casefold):
+        raise ValueError("Team names must be ordered alphabetically")
+    classes = {get_english_char_name(cls): cls for cls in _registered_char_classes().values()}
+    try:
+        return normalize_team(classes[name] for name in english_names)
+    except KeyError as e:
+        raise ValueError(f"Unknown character: {e.args[0]}") from e
 
 
 def inspect_team_archive(archive_path):
@@ -537,23 +659,13 @@ def inspect_team_archive(archive_path):
             manifest = json.loads(archive.read(TEAM_MANIFEST_FILE).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as e:
             raise ValueError("team.json is not valid JSON") from e
-        for field in ("name", "description", "author", "version", "team"):
+        class_names = _archive_team(manifest)
+        for field in ("name", "description", "author", "version"):
             if not isinstance(manifest.get(field), str) or not manifest[field].strip():
                 raise ValueError(f"team.json requires a non-empty {field}")
-        english_names = [name.strip() for name in manifest["team"].split(",") if name.strip()]
-        if english_names != sorted(english_names, key=str.casefold):
-            raise ValueError("Team names must be ordered alphabetically")
-        classes_by_english = {
-            get_english_char_name(char_cls): char_cls for char_cls in _registered_char_classes().values()
-        }
-        try:
-            char_classes = [classes_by_english[name] for name in english_names]
-        except KeyError as e:
-            raise ValueError(f"Unknown character: {e.args[0]}") from e
-        class_names = normalize_team(char_classes)
         codes = {}
         expected = {TEAM_MANIFEST_FILE, *(f"{name}.py" for name in class_names)}
-        if set(names) != expected:
+        if len(names) != len(expected) or set(names) != expected:
             raise ValueError("Archive must contain team.json and exactly the team's 3 Python files")
         for class_name in class_names:
             try:
@@ -564,20 +676,30 @@ def inspect_team_archive(archive_path):
             # the platform's newline conversion, otherwise Windows creates CRCRLF.
             code = code.replace("\r\n", "\n").replace("\r", "\n")
             _validate_character_code(code, class_name, f"{class_name}.py")
+            if isinstance(class_names, CloudTeam):
+                from src.combat.android_char import validate_source
+                validate_source(code, class_name)
             codes[class_name] = code
     return {"manifest": manifest, "team": class_names, "codes": codes}
 
 
+@team_transaction
 def import_custom_team(archive_info):
     class_names = normalize_team(archive_info["team"])
     codes = archive_info["codes"]
     folder = get_custom_team_folder(class_names)
-    parent = get_custom_team_root(create=True)
-    temp_folder = Path(tempfile.mkdtemp(prefix=f".{get_team_key(class_names)}-", dir=parent))
+    if isinstance(class_names, CloudTeam) or {"platform", "client"}.intersection(archive_info["manifest"]):
+        if _archive_team(archive_info["manifest"]) != class_names:
+            raise ValueError("Archive team mismatch")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    temp_folder = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
     try:
         for class_name in class_names:
             code = codes[class_name]
             _validate_character_code(code, class_name, f"{class_name}.py")
+            if isinstance(class_names, CloudTeam):
+                from src.combat.android_char import validate_source
+                validate_source(code, class_name)
             (temp_folder / f"{class_name}.py").write_text(code, encoding="utf-8")
             (temp_folder / f"{class_name}{TEAM_IMPORT_SUFFIX}").write_text(code, encoding="utf-8")
         manifest = dict(archive_info["manifest"])

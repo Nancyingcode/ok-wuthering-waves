@@ -32,6 +32,7 @@ from ok.gui.widget.CustomTab import CustomTab
 from src.char.CharFactory import apply_team_char_classes, char_dict
 from src.char.CustomCharLoader import (
     TEAM_CODE_MODE_BUILTIN, TEAM_CODE_MODE_IMPORT, TEAM_CODE_STATE_NONE,
+    CloudTeam, TeamPlatform, platform_team,
     changed_import_members, create_custom_team, delete_custom_team, drifted_team_members,
     export_custom_team, get_english_char_name,
     import_custom_team, inspect_team_archive, list_custom_teams, normalize_custom_teams,
@@ -619,6 +620,8 @@ class ImportTeamDialog(TranslatedDialog):
         self.add_field(self.tr("Team"), translated_team)
         self.add_field(self.tr("Version"), manifest["version"])
         warning = BodyLabel(self.tr("Importing will override the local code for this team."), self.widget)
+        if manifest.get("platform") == "android":
+            warning.setText(warning.text() + " " + self.tr("Only run trusted Python. It has full application access."))
         warning.setWordWrap(True)
         warning.setStyleSheet("color: #d13438;")
         self.viewLayout.addWidget(warning)
@@ -873,11 +876,13 @@ class WorkshopDialog(TranslatedDialog):
 
 
 class CharacterCodeTab(CustomTab):
+    shared_across_platforms = True
     current_team_loaded = Signal(object)
 
     def __init__(self):
         super().__init__()
         self.current_team_loaded.connect(self._on_current_team_loaded)
+        self.team_platform = TeamPlatform.PC
         self.characters = self._unique_characters()
         self.char_by_name = {char_cls.__name__: char_cls for char_cls in self.characters}
         self.current_team = None
@@ -899,6 +904,16 @@ class CharacterCodeTab(CustomTab):
         left = QWidget(splitter)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 8, 0)
+        self.platform_combo = ComboBox(left)
+        self.platform_combo.addItem("PC", userData=TeamPlatform.PC)
+        self.platform_combo.addItem(self.tr("Cloud Android"), userData=TeamPlatform.CLOUD_ANDROID)
+        self.platform_combo.currentIndexChanged.connect(self._platform_selected)
+        left_layout.addWidget(self.platform_combo)
+        self.cloud_hint = BodyLabel(self.tr("Enable team code in Single encounter auto combat to practice or fight."))
+        self.cloud_hint.setWordWrap(True)
+        self.cloud_hint.setMaximumWidth(280)
+        self.cloud_hint.hide()
+        left_layout.addWidget(self.cloud_hint)
         left_layout.addWidget(BodyLabel(self.tr("Teams")))
         self.team_list = ListWidget(left)
         self.team_list.setMinimumWidth(210)
@@ -1017,9 +1032,31 @@ class CharacterCodeTab(CustomTab):
             result.setdefault(info["cls"], self._label_name(label))
         return result
 
+    def _platform_selected(self, index):
+        platform = self.platform_combo.itemData(index)
+        if platform == self.team_platform:
+            return
+        if not self._guard_unsaved_changes():
+            self.platform_combo.setCurrentIndex(self.platform_combo.findData(self.team_platform))
+            return
+        self.team_platform = platform
+        cloud = platform == TeamPlatform.CLOUD_ANDROID
+        if cloud:
+            from src.combat.android_char import CHARACTERS
+            self.characters = list(CHARACTERS.values())
+        else:
+            self.characters = self._unique_characters()
+        self.char_by_name = {cls.__name__: cls for cls in self.characters}
+        self.current_team = self.current_char_cls = None
+        self.cloud_hint.setVisible(cloud)
+        for button in (self.workshop_button, self.upload_team_button, self.export_current_button, self.ask_ai_button):
+            if button is not None:
+                button.setVisible(not cloud)
+        self._refresh_team_list()
+
     def _refresh_team_list(self, selected_team=None):
         selected_team = normalize_team(selected_team) if selected_team else self.current_team
-        teams = list_custom_teams()
+        teams = list_custom_teams(self.team_platform)
         states = {team: team_code_state(team) for team in teams}
         self.team_list.blockSignals(True)
         self.team_list.clear()
@@ -1058,7 +1095,7 @@ class CharacterCodeTab(CustomTab):
 
         Rebuilding the whole list would drop the scroll position and re-run
         every team on disk, while this only re-reads the states once."""
-        teams = list_custom_teams()
+        teams = list_custom_teams(self.team_platform)
         states = {team: team_code_state(team) for team in teams}
         team = self.current_team
         row = teams.index(team) if team in teams else -1
@@ -1079,7 +1116,7 @@ class CharacterCodeTab(CustomTab):
         item = self.team_list.item(row)
         if item is None:
             return
-        team = normalize_team(item.data(Qt.UserRole))
+        team = platform_team(item.data(Qt.UserRole), self.team_platform)
         # A list rebuild re-selects the same team, which must not jump back to the first member.
         member_index = max(self.current_member_index, 0) if team == self.current_team else 0
         self.current_team = team
@@ -1175,13 +1212,13 @@ class CharacterCodeTab(CustomTab):
         return True
 
     def _create_team(self):
-        defaults = self._detected_team()
+        defaults = self._detected_team() if self.team_platform == TeamPlatform.PC else []
         if len(defaults) != 3:
             defaults = self.characters[:3]
         dialog = TeamSelectionDialog(self.characters, defaults, self.window())
         if not dialog.exec():
             return
-        team = normalize_team(dialog.selected_names())
+        team = platform_team(dialog.selected_names(), self.team_platform)
         try:
             create_custom_team(team)
             self._refresh_team_list(team)
@@ -1297,7 +1334,7 @@ class CharacterCodeTab(CustomTab):
 
     def _update_switch_all_button(self, states=None):
         if states is None:
-            states = {team: team_code_state(team) for team in list_custom_teams()}
+            states = {team: team_code_state(team) for team in list_custom_teams(self.team_platform)}
         target, switchable = self._switch_all_target(states)
         self._set_switch_icon(self.switch_all_button, target)
         self.switch_all_button.setText(
@@ -1349,7 +1386,7 @@ class CharacterCodeTab(CustomTab):
     def _switch_all_code_mode(self):
         if not self._settle_unsaved_changes():
             return
-        states = {team: team_code_state(team) for team in list_custom_teams()}
+        states = {team: team_code_state(team) for team in list_custom_teams(self.team_platform)}
         target, switchable = self._switch_all_target(states)
         if not switchable:
             show_info_bar(self.window(), translate_ui("No team has imported code to switch."),
@@ -1364,7 +1401,7 @@ class CharacterCodeTab(CustomTab):
         if not box.exec():
             return
         try:
-            summary = switch_all_teams_code_mode(target)
+            summary = switch_all_teams_code_mode(target, self.team_platform)
         except Exception as e:
             self.logger.error(f"switch all teams code mode failed: {e}")
             show_info_bar(self.window(), str(e), title=self.tr("Error"), error=True)
@@ -1603,6 +1640,9 @@ class CharacterCodeTab(CustomTab):
     def _preview_and_import_archive(self, archive_path, expected_team=None):
         try:
             info = inspect_team_archive(archive_path)
+            cloud = isinstance(info["team"], CloudTeam)
+            if cloud != (self.team_platform == TeamPlatform.CLOUD_ANDROID):
+                raise ValueError(self.tr("Select the matching platform before importing this team."))
             if expected_team is not None and normalize_team(info["team"]) != normalize_team(expected_team):
                 raise ValueError(self.tr("The archive is for a different team."))
         except Exception as e:
@@ -1612,7 +1652,7 @@ class CharacterCodeTab(CustomTab):
             box.exec()
             return False
         translated_team = ", ".join(
-            self.tr(name.strip()) for name in info["manifest"]["team"].split(",")
+            self.tr(get_english_char_name(name)) for name in info["team"]
         )
         dialog = ImportTeamDialog(info["manifest"], translated_team, self.window())
         if not dialog.exec():
@@ -1631,7 +1671,7 @@ class CharacterCodeTab(CustomTab):
             return False
 
     def _reload_live_team_code(self, team):
-        if self.executor is None:
+        if isinstance(team, CloudTeam) or self.executor is None:
             return 0
         reloaded = 0
         expected_team = normalize_team(team)

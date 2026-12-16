@@ -2598,3 +2598,21 @@ msgstr "常驻自动战斗"
 
 msgid "Use the single encounter team and Liberation settings in the open world."
 msgstr "在大世界使用单场自动战斗的队伍和共鸣解放设置。"
+
+msgid "Cloud Android"
+msgstr "云安卓"
+
+msgid "Use cloud Android team code"
+msgstr "使用云安卓队伍代码"
+
+msgid "Enable team code in Single encounter auto combat to practice or fight."
+msgstr "在「单场自动战斗」中启用队伍代码即可演练或实战。"
+
+msgid "Select the matching platform before importing this team."
+msgstr "请先切换到队伍包对应的平台。"
+
+msgid "Only run trusted Python. It has full application access."
+msgstr "只运行可信 Python 代码，它拥有应用的全部权限。"
+
+msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
+msgstr "执行「角色代码」中本队的可信本地 Python，演练跳过共鸣解放。"

@@ -253,6 +253,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         }
         if self.single_encounter:
             add_team_settings(self)
+        if type(self) is AndroidAutoCombatTask:
+            self.default_config['Use cloud Android team code'] = False
+            self.config_description['Use cloud Android team code'] = (
+                'Run trusted local Python from Character Code for this team. Practice skips Liberation.')
         self._run_team = None
         self.reset_encounter()
 
@@ -1141,10 +1145,26 @@ class AndroidAutoCombatTask(AndroidCombatBase):
 
     def fight(self, touch, practice, *, settings=None):
         self.reset_encounter()
-        rotation = self.lineup.rotation
         if settings is None:
             settings = self.config
+        use_code = type(self) is AndroidAutoCombatTask and settings.get('Use cloud Android team code') is True
+        if use_code and self.executor.config.get('client', 'cloud') != 'cloud':
+            raise ValueError('Team code requires cloud Android')
         use_liberation = not practice and settings.get('Use Liberation', True) is True
+        if use_code:
+            from src.combat.AndroidCodeRotation import AndroidCodeRotation
+            from src.combat.android_char import load_characters
+
+            # Even switching from controller mode sends input. Check the entire
+            # package first, then reacquire the HUD after module initialization.
+            self.verify_target()
+            code = AndroidCodeRotation(self, touch, practice, use_liberation)
+            with load_characters(self.lineup.slots, code.request) as members:
+                return self._fight(touch, practice, use_liberation, code, members)
+        return self._fight(touch, practice, use_liberation)
+
+    def _fight(self, touch, practice, use_liberation, code=None, members=None):
+        rotation = self.lineup.rotation
         active, _ = self.team(self.combat_frame() if practice else self.prepare_touch())
         start = active
         deadline = monotonic() + self.combat_seconds
@@ -1161,6 +1181,8 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     self.previous_drops.add('Covered boss reward')
                 self.record_boss_phase(state[0])
         state = self.prepare_first_switch(touch, state, active, deadline, practice)
+        if code is not None:
+            return code.run(members, active, state, deadline)
         rotation_complete = True
         pending_heavy = set()
         while state:

@@ -284,7 +284,7 @@ class PlatformSwitch(QWidget):
         stack = self.main.stackedWidget
         for i in range(stack.count()):
             page = stack.widget(i)
-            if page not in shared:
+            if page not in shared and not getattr(page, 'shared_across_platforms', False):
                 page.setEnabled(is_pc)
                 self.main.navigationInterface.widget(page.objectName()).setVisible(is_pc)
 
