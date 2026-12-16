@@ -4,12 +4,16 @@ from unittest.mock import Mock, patch
 
 from ok import Box
 
+from src.combat.AndroidTeam import DEFAULT_LINEUP, ORDER_KEY, TEAM_SLOTS, AndroidTeam
 from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask, daily_budget
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, CHESTS
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from tests.test_android_daily import screenshot
+
+VERINA_TEAM = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
+VERINA_SETTINGS = {TEAM_SLOTS[1]: 'verina', ORDER_KEY: '1 → 2 → 3'}
 
 
 def progress(activity, used, collected=()):
@@ -74,15 +78,17 @@ class TestDailyRoutine(unittest.TestCase):
 
     def test_standalone_card_limits_do_not_leak_into_routine(self):
         domain = AndroidDomainTask(self.task.executor, None)
-        domain.config = {**domain.default_config, 'Waveplate budget': 480}
+        domain.config = {**domain.default_config, 'Waveplate budget': 480, 'Use Liberation': False}
         domain.open_materials = Mock(return_value=240)
         domain.enter = Mock()
-        domain.farm = Mock()
+        bindings = []
+        domain.farm = Mock(side_effect=lambda *_: bindings.append((domain.lineup, domain.config['Use Liberation'])))
         echo = AndroidFarmEchoTask(self.task.executor, None)
         echo.config = {**echo.default_config, 'Repeat Farm Count': 20}
-        echo.farm = Mock()
+        echo.farm = Mock(side_effect=lambda *_: bindings.append((echo.lineup, echo.config['Use Liberation'])))
+        saved = dict(domain.config), dict(echo.config)
         self.tasks.update({AndroidDomainTask: domain, AndroidFarmEchoTask: echo})
-        self.task.config.update({'Waveplate budget': 60, 'Material Selection': '玄幽东岳无音区',
+        self.task.config.update({**VERINA_SETTINGS, 'Waveplate budget': 60, 'Material Selection': '玄幽东岳无音区',
                                  'Double claim': False, 'Farm one daily Echo at Wanji': True})
         self.task.needs_echo = Mock(return_value=True)
         with patch('src.task.AndroidDomainTask.MuMuTouch') as domain_touch, \
@@ -91,9 +97,29 @@ class TestDailyRoutine(unittest.TestCase):
         domain.farm.assert_called_once_with(domain_touch.return_value, 240, 60, False)
         self.assertEqual(domain.once, 60)
         echo.farm.assert_called_once_with(echo_touch.return_value, 1)
-        self.assertEqual(domain.config['Waveplate budget'], 480)
-        self.assertEqual(domain.config['Material Selection'], 'Shell Credit')
-        self.assertEqual(echo.config['Repeat Farm Count'], 20)
+        self.assertEqual(bindings, [(VERINA_TEAM, False), (VERINA_TEAM, True)])
+        self.assertEqual((domain.config, echo.config), saved)
+        self.assertEqual((domain.lineup, echo.lineup), (DEFAULT_LINEUP, DEFAULT_LINEUP))
+
+    def test_legacy_team_is_fixed_until_next_run(self):
+        legacy = {'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True}
+        self.manager.task_folder = 'instance'
+        with patch('ok.util.config.read_json_file', return_value=legacy), patch('ok.util.config.write_json_file'):
+            self.task.load_config()
+        self.assertEqual(self.task.settings()[1], DEFAULT_LINEUP)
+        self.task.needs_echo = Mock(return_value=True)
+        self.domain.report = {'Waveplates used': 40, 'Pending Waveplates': 0}
+        self.echo.report = {'Combat result': 'Victory', 'Echoes absorbed': 0}
+        self.domain.run.side_effect = lambda **_: self.task.config.update(VERINA_SETTINGS)
+        self.task.run()
+        self.domain.run.assert_called_once_with(
+            settings={'Material Selection': 'Shell Credit', 'Waveplate budget': 40, 'Double claim': True},
+            team=DEFAULT_LINEUP)
+        self.echo.run.assert_called_once_with(count=1, team=DEFAULT_LINEUP)
+        self.assertEqual(self.daily.run.call_count, 3)
+        self.task.run()
+        self.echo.run.assert_called_with(count=1, team=VERINA_TEAM)
+        self.assertEqual(self.echo.run.call_count, 2)
 
     def test_refresh_after_domain_prevents_unneeded_echo(self):
         self.task.config.update({'Material Selection': '玄幽东岳无音区', 'Double claim': False,
@@ -131,6 +157,16 @@ class TestDailyRoutine(unittest.TestCase):
         self.echo.run.assert_not_called()
         self.radio.run.assert_called_once()
 
+    def test_unreadable_activity_with_locked_chests_stops_before_combat(self):
+        self.task.config.update({**VERINA_SETTINGS, 'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True})
+        self.daily.run.return_value = dict(progress(0, 0), initial_activity=None, activity=None, task_claimable=True)
+        with self.assertRaisesRegex(RuntimeError, 'Daily rewards unconfirmed'):
+            self.task.run()
+        self.assertEqual((self.task.report['spent'], self.task.report['pending']), (0, 0))
+        self.domain.run.assert_not_called()
+        self.echo.run.assert_not_called()
+        self.mail.run.assert_not_called()
+
     def test_interrupted_claim_preserves_pending_and_stops(self):
         self.task.config.update({'Waveplate budget': 200, 'Close cloud game on completion': True})
         self.domain.report = {'Waveplates used': 80, 'Pending Waveplates': 40}
@@ -141,6 +177,22 @@ class TestDailyRoutine(unittest.TestCase):
         self.assertEqual(self.task.report['pending'], 40)
         self.domain.run.assert_called_once()
         self.mail.run.assert_not_called()
+        self.manager.device.app_stop.assert_not_called()
+
+    def test_pending_without_exception_blocks_all_followup(self):
+        self.task.config.update({**VERINA_SETTINGS, 'Waveplate budget': 200, 'Farm one daily Echo at Wanji': True,
+                                 'Close cloud game on completion': True})
+        self.domain.report = {'Waveplates used': 40, 'Pending Waveplates': 40}
+        self.task.needs_echo = Mock(return_value=True)
+        with self.assertRaisesRegex(RuntimeError, 'debit unconfirmed'):
+            self.task.run()
+        self.assertEqual((self.task.report['spent'], self.task.report['pending']), (40, 40))
+        self.domain.run.assert_called_once()
+        self.daily.run.assert_called_once()
+        self.task.needs_echo.assert_not_called()
+        self.echo.run.assert_not_called()
+        self.mail.run.assert_not_called()
+        self.radio.run.assert_not_called()
         self.manager.device.app_stop.assert_not_called()
 
     def test_only_confirmed_incomplete_echo_triggers_one_boss(self):
@@ -158,7 +210,7 @@ class TestDailyRoutine(unittest.TestCase):
         self.echo.run.assert_not_called()
         self.echo.report = {'Combat result': 'Victory', 'Echoes absorbed': 0}
         self.assertFalse(self.task.run()['completed'])
-        self.echo.run.assert_called_once_with(count=1)
+        self.echo.run.assert_called_once_with(count=1, team=DEFAULT_LINEUP)
         self.assertEqual(self.daily.run.call_count, 4)
 
     def test_unconfirmed_echo_or_mail_blocks_following_steps(self):
@@ -180,6 +232,16 @@ class TestDailyRoutine(unittest.TestCase):
                            ('Farm one daily Echo at Wanji', '1'), ('Close cloud game on completion', 1)]:
             self.task.config = {**self.task.default_config, key: value}
             with self.assertRaises(ValueError):
+                self.task.run()
+        self.task.verified_frame.assert_not_called()
+        self.daily.run.assert_not_called()
+
+    def test_incomplete_or_unverified_team_rejected_before_actions(self):
+        for config in ({TEAM_SLOTS[0]: 'hiyuki'}, {ORDER_KEY: '1 → 2 → 3'},
+                       {**self.task.default_config, TEAM_SLOTS[1]: 'verina'},
+                       {**self.task.default_config, TEAM_SLOTS[2]: 'lucilla'}):
+            self.task.config = config
+            with self.subTest(config=config), self.assertRaises(ValueError):
                 self.task.run()
         self.task.verified_frame.assert_not_called()
         self.daily.run.assert_not_called()

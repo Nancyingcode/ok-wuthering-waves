@@ -18,6 +18,12 @@ from src.globals import Globals
 from src.gui.PlatformSwitch import connect_mumu
 from src.mumu import ANDROID_TASKS, MuMuDeviceManager
 from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
+from src.task.AndroidDailyTask import AndroidDailyClaimTask
+from src.task.AndroidDomainTask import AndroidDomainTask
+from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
+from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
+from tests.test_android_daily import screenshot
+from tests.test_android_daily_routine import VERINA_SETTINGS, VERINA_TEAM, progress
 
 
 class TestPlatformSwitch(unittest.TestCase):
@@ -136,6 +142,37 @@ class TestPlatformSwitch(unittest.TestCase):
             self.assertEqual(warning.call_count, 2)
         self.executor.get_task_by_class.assert_called_once_with(AndroidDailyRoutineTask)
         start.assert_called_once_with(routine)
+
+    def test_schedule_reads_daily_team_at_execution_and_refreshes_activity(self):
+        switch = self.switch
+        switch.pc = Mock()
+        routine = AndroidDailyRoutineTask(self.executor, None)
+        routine.config = {**routine.default_config, 'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True}
+        routine.verified_frame = Mock(return_value=screenshot('cloud_world.png'))
+        routine.needs_echo = Mock(return_value=True)
+        daily = Mock()
+        daily.run.side_effect = [progress(20, 0), progress(60, 40), progress(100, 40)]
+        domain = Mock(report={'Waveplates used': 40, 'Pending Waveplates': 0})
+        echo = Mock(report={'Combat result': 'Victory'})
+        mail, radio = Mock(), Mock()
+        mail.run.return_value = {'mail': False}
+        radio.run.return_value = {'exp': False, 'levels': False}
+        routine.get_task_by_class = {AndroidDailyClaimTask: daily, AndroidDomainTask: domain, AndroidFarmEchoTask: echo,
+                                     AndroidMailTask: mail, AndroidRadioTask: radio}.__getitem__
+        self.executor.get_task_by_class.return_value = routine
+        self.og.app.start_controller.start.side_effect = lambda task: task.run()
+        switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(120))
+        switch.schedule.setChecked(True)
+        routine.config.update(VERINA_SETTINGS)
+        switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(-1))
+        switch.start_scheduled()
+        switch.start_scheduled()
+        domain.run.assert_called_once_with(
+            settings={'Material Selection': 'Shell Credit', 'Waveplate budget': 40, 'Double claim': True},
+            team=VERINA_TEAM)
+        echo.run.assert_called_once_with(count=1, team=VERINA_TEAM)
+        self.assertEqual(daily.run.call_count, 3)
+        self.assertTrue(routine.report['completed'])
 
     def test_refuse_to_switch_while_busy(self):
         for name, value in [('paused', False), ('current_task', self.tasks[0]), ('exclusive_owner', 'MCP')]:
