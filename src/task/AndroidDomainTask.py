@@ -8,7 +8,8 @@ from ok import Box
 
 from src.combat.AndroidTeam import add_team_settings
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidAutoCombatTask import AndroidFarmCombatTask, CombatInputUnconfirmed, CombatStop, enemy_visible
+from src.task.AndroidAutoCombatTask import (AndroidFarmCombatTask, CombatInputUnconfirmed, CombatLayoutUnconfirmed,
+                                            CombatStop, enemy_visible)
 from src.task.AndroidDailyTask import AndroidDailyTask, enlarge_digits
 from src.task.AndroidTask import read_number
 
@@ -97,7 +98,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
         if current is not None and reserve is not None:
             return current, reserve
 
-    def wait_screen(self, detect, timeout=8, *, stable=False):
+    def wait_screen(self, detect, timeout=8, *, stable=False, required=True):
         end = monotonic() + timeout
         previous = None
         while monotonic() < end:
@@ -107,7 +108,8 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                 return value
             previous = value
             self.sleep(0.2)
-        raise RuntimeError(f'Domain screen unconfirmed: {detect.__name__}')
+        if required:
+            raise RuntimeError(f'Domain screen unconfirmed: {detect.__name__}')
 
     def open_materials(self):
         frame = self.prepare_touch()
@@ -195,7 +197,7 @@ class AndroidDomainTask(AndroidFarmCombatTask):
     def inside_domain(self, frame):
         return self.ready(frame) and self.bright_control(frame, 'domain_exit', threshold=0.6) is not None
 
-    def retreat(self):
+    def retreat(self, touch=None):
         # Leaving the team idle in a timed challenge can cause a wipe.
         # This recovery is only allowed before interacting with the reward.
         for _ in range(10):
@@ -206,13 +208,33 @@ class AndroidDomainTask(AndroidFarmCombatTask):
                     break
             self.sleep(0.15)
         else:
+            self.info_set('Retreat', 'Timed domain exit unconfirmed, take over manually')
             return
+        if touch is not None:
+            touch.check()
+        self.verify_target()
         self.click_box(door, after_sleep=1)
         frame = self.observe()
-        if frame is not None and self.label(frame, (410, 305, 460, 85), '确认离开'):
-            button = self.label(frame, (722, 421, 250, 62), '确认')
-            self.click_box(button, raise_if_not_found=True, after_sleep=2)
-            self.wait_screen(self.in_world, timeout=60, stable=True)
+        if frame is None or not self.label(frame, (410, 305, 460, 85), '确认离开'):
+            self.info_set('Retreat', 'Leave dialog unconfirmed, take over manually')
+            return
+        button = self.label(frame, (722, 421, 250, 62), '确认')
+        if not button:
+            self.info_set('Retreat', 'Leave button unconfirmed, take over manually')
+            return
+        if touch is not None:
+            touch.check()
+        self.verify_target()
+        self.click_box(button, raise_if_not_found=True, after_sleep=2)
+
+        def outside_domain(frame):
+            # A timed challenge can also match the open-world terminal icon.
+            return self.in_world(frame) and not self.find_one('domain_clock', frame=frame, threshold=0.7)
+
+        if self.wait_screen(outside_domain, timeout=60, stable=True, required=False):
+            self.info_set('Retreat', 'Returned to open world')
+        else:
+            self.info_set('Retreat', 'Return to open world unconfirmed, take over manually')
 
     def approach_start(self, touch):
         for _ in range(20):
@@ -345,9 +367,13 @@ class AndroidDomainTask(AndroidFarmCombatTask):
             try:
                 self.begin_round(touch)
                 self.find_reward(touch)
-            except (CombatInputUnconfirmed, CombatStop) as error:
-                if isinstance(error, CombatInputUnconfirmed) or error.outcome in ('Low HP', 'Timeout', 'No encounter'):
-                    self.retreat()
+            except (CombatInputUnconfirmed, CombatLayoutUnconfirmed, CombatStop) as error:
+                can_retreat = (not isinstance(error, CombatStop)
+                               or error.outcome in ('Low HP', 'Timeout', 'No encounter'))
+                if can_retreat and not self.info.get('Pending Waveplates'):
+                    # Preserve the initiating error even if target or input checks abort recovery.
+                    self.info_set('Combat interruption', str(error))
+                    self.retreat(touch)
                 raise
             current = self.claim(current, budget - self.info['Waveplates used'], double)
             remaining = budget - self.info['Waveplates used']
