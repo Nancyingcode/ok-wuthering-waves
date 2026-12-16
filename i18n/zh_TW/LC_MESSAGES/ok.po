@@ -2640,3 +2640,18 @@ msgstr "1 → 2 → 3"
 
 msgid "verina"
 msgstr "維里奈"
+
+msgid "Intro opportunities"
+msgstr "變奏就緒切人次數"
+
+msgid "Confirmed intros"
+msgstr "已確認變奏次數"
+
+msgid "Confirmed heavy attacks"
+msgstr "已確認重擊次數"
+
+msgid "Confirmed form attacks"
+msgstr "已確認形態攻擊次數"
+
+msgid "Confirmed dodges"
+msgstr "已確認閃避次數"

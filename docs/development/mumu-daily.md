@@ -47,11 +47,12 @@
 - **自动战斗** 等待最多 12 秒。连续两帧识别到普通敌人血条或顶部首领血条后开始一场战斗。血条消失时暂停输入，约 5 秒内重新连续确认目标才恢复。普通敌人只剩短红条时还要看到等级和下方长条，小型敌人则检查等级和空血槽两侧边框。这种残血特征只能维持已经开始的战斗。等待遇敌与战斗共用 90 秒的动作时限。
 - **战斗遮挡** 准备下一次动作时，如果触屏按钮或队友头像被遮住，任务暂停输入，与目标丢失共用约 5 秒的等待时间。确认站场角色未变、连续两帧看见敌人后再继续。水面反光时会交叉检查跳跃、冲刺和终端图标。近距离的条纹血条边缘模糊时，还要核对等级和下方独立白条。
 - **首领残血** 血条只剩几像素时，任务会同时检查橙色填充和血槽上下边框。开战后，即使填充已不可见，只要两条边框和左侧首领状态图标仍清晰，任务就会继续战斗。空血槽不会单独触发开战。
-- **使用共鸣解放** 默认开启，仅实战生效。共鸣技能和声骸之后检查能量、按钮亮度及冷却。动画期间暂停输入，等原角色界面恢复、解放状态变化后再继续。绯雪根据提示重击，连段末尾再次检查解放，紫色二段使用长按。洛瑟菈变身时分段长按攻击，每段之间检查形态和敌人血条。
+- **使用共鸣解放** 默认开启，仅实战生效。共鸣技能和声骸之后检查共鸣能量、按钮亮度及冷却。能量未满或看不清时跳过。动画期间暂停输入，等原角色界面恢复、解放状态变化后再继续。绯雪根据提示重击，连段末尾再次检查解放，紫色二段使用长按。洛瑟菈变身时分段长按攻击，每段之间检查形态和敌人血条，形态结束后才切人。
+- **变奏统计** 实战中，协奏环已满且目标头像有白色描边，切人成功后才记为「变奏就绪切人次数」。新站场者协奏未满、两名候补的描边均已消失时，再计入「已确认变奏次数」。若新角色的协奏也已满，或画面不清晰，可能少计。任务仍按设置的顺序切人。
 - **无敌人也演练一轮** 在卡片设置里打开此项后再点「开始」。即使附近没有敌人也会执行一轮，正常结束时回到起始角色。设置会保存，实战前请关闭。
 - **信标恢复** 默认关闭。连续确认红色低血量、站场角色生命值归零、候补血条耗尽或出现「失去意识」时停手。当前零血量识别按五位数生命上限验证，红条还在消退时，界面上的 `0/总血量` 优先按阵亡处理。开启后实战会尝试一次恢复。全队倒下时仅在专用结算页点「复苏」，随后从大世界打开地图，查找可见的中枢信标，确认标题和「快速旅行」后传送。落地复核队伍及血量后停止，不自动返回战场。找不到信标或页面不符时请手动接管。不会使用道具复活。
 
-切人后用两张候补头像复核队伍。洛瑟菈长按共鸣技能蓄力，绯雪的普攻段较长。维里奈依次检查共鸣技能、声骸和共鸣解放，再接三次普攻。跳过识别到冷却或变暗的技能。信息表统计已确认的切人、战斗输入、共鸣解放和完整循环。解放计入战斗输入，按键反馈不代表命中或击败敌人。
+切人后用两张候补头像复核队伍。洛瑟菈长按共鸣技能蓄力，绯雪的普攻段较长。维里奈依次检查共鸣技能、声骸和共鸣解放，再接三次普攻。跳过识别到冷却或变暗的技能。信息表分别统计切人、变奏、战斗输入和完整循环。解放、提示重击和变身期间的分段攻击均计入战斗输入，按键反馈不代表命中或击败敌人。闪避目前只在开发验证中单独执行，单场任务不会主动闪避。
 
 实战中，绯雪紫色二段解放图标变暗时暂停切人。首切核实队伍后，绯雪、穗穗和维里奈的共鸣技能变暗且没有冷却计时，也会暂停切人，避免受击僵直期间误操作。若切人被打断，只有连续三帧确认原角色未变、目标头像仍在同一位置、切人限制已解除且能看到敌人血条时，才会重试一次。期间检测到新的明显掉血或技能再次被锁定会重新计数。演练不重试。
 
@@ -138,7 +139,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_energy.py tests/test_android_energy_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。

@@ -664,12 +664,20 @@ class TestAndroidAutoCombat(AndroidCombatCase):
     def test_confirmed_heavy_waits_for_delayed_prompt_clear_within_deadline(self, hold):
         enemy = self.replay('boss', 442, 35)
         prompt = self.replay('heavy_obscured', 935, 476, enemy)
-        for deadline, count_expected, result_expected in ((90, 8, None), (1, 3, False), (90, 11, False)):
+        # Advance time on actual waits, including the charge itself. Reading
+        # the clock to check the input budget consumes no simulated time.
+        self.clock.side_effect = None
+        def advance(seconds):
+            self.clock.return_value = round(self.clock.return_value + seconds, 3)
+
+        hold.side_effect = advance
+        self.task.sleep.side_effect = advance
+        for deadline, count_expected, result_expected in ((90, 31, None), (1, 6, False), (90, 38, False)):
             self.down.reset_mock()
             self.up.reset_mock()
             self.task.next_frame.reset_mock()
-            self.clock.side_effect = count(step=0.25)
-            self.task.next_frame.side_effect = [prompt] * 7 + [enemy] if result_expected is None else [prompt] * 15
+            self.clock.return_value = 0
+            self.task.next_frame.side_effect = [prompt] * 30 + [enemy] if result_expected is None else [prompt] * 40
             result = self.task.use_button(MuMuTouch(self.executor), ATTACK, 'hiyuki', heavy=True,
                                           before=prompt, deadline=deadline)
             self.assertIs(result, result_expected)

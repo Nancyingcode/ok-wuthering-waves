@@ -2517,3 +2517,18 @@ msgstr "1 → 2 → 3"
 
 msgid "verina"
 msgstr "벨리나"
+
+msgid "Intro opportunities"
+msgstr "변주 스킬 준비 시 교체 횟수"
+
+msgid "Confirmed intros"
+msgstr "확인된 변주 스킬 횟수"
+
+msgid "Confirmed heavy attacks"
+msgstr "확인된 강공격 횟수"
+
+msgid "Confirmed form attacks"
+msgstr "확인된 변신 중 공격 횟수"
+
+msgid "Confirmed dodges"
+msgstr "확인된 회피 횟수"

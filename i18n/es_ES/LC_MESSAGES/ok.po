@@ -2499,3 +2499,18 @@ msgstr "1 → 2 → 3"
 
 msgid "verina"
 msgstr "Verina"
+
+msgid "Intro opportunities"
+msgstr "Cambios con Intro disponible"
+
+msgid "Confirmed intros"
+msgstr "Intros confirmadas"
+
+msgid "Confirmed heavy attacks"
+msgstr "Ataques fuertes confirmados"
+
+msgid "Confirmed form attacks"
+msgstr "Ataques en transformación confirmados"
+
+msgid "Confirmed dodges"
+msgstr "Esquivas confirmadas"
