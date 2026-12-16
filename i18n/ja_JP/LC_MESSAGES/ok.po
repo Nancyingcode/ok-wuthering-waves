@@ -2466,3 +2466,51 @@ msgstr "デイリーの設定が無効です"
 
 msgid "Invalid material selection"
 msgstr "素材の選択が無効です"
+
+msgid "Single encounter auto combat"
+msgstr "単発自動戦闘"
+
+msgid "Match slots 1–3 to your in-game team. Use IPC and touch controls. Combat starts when an enemy health bar appears."
+msgstr "ゲーム内の編成に合わせて 1～3 枠を設定します。IPC とタッチ操作で敵の HP バーを検出すると、1 戦だけ自動で戦います。"
+
+msgid "Rotation order"
+msgstr "交代順"
+
+msgid "Switch to the next slot after the active character."
+msgstr "現在出場中のキャラの次の枠から交代します。"
+
+msgid "hiyuki"
+msgstr "緋雪"
+
+msgid "lucilla"
+msgstr "ルシラー"
+
+msgid "suisui"
+msgstr "Suisui"
+
+msgid "Select three different supported characters in team slots 1–3."
+msgstr "編成の 1～3 枠に対応キャラを重複なく 3 人選択してください。"
+
+msgid "Select a rotation order that uses each team slot once."
+msgstr "各枠を 1 回ずつ使う交代順を選択してください。"
+
+msgid "The visible team does not match the selected characters."
+msgstr "画面上の編成が選択したキャラと一致しません。"
+
+msgid "Team slot 1"
+msgstr "編成枠 1"
+
+msgid "Team slot 2"
+msgstr "編成枠 2"
+
+msgid "Team slot 3"
+msgstr "編成枠 3"
+
+msgid "1 → 3 → 2"
+msgstr "1 → 3 → 2"
+
+msgid "1 → 2 → 3"
+msgstr "1 → 2 → 3"
+
+msgid "verina"
+msgstr "ヴェリーナ"

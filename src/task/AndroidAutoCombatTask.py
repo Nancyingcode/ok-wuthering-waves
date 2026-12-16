@@ -6,14 +6,13 @@ import cv2
 import numpy as np
 from ok import Box
 
+from src.combat.AndroidRotation import (ATTACK, DEFAULT_ROTATION, DEFAULT_TEAM, ECHO, LIBERATION, SKILL, STRATEGIES,
+                                        hiyuki_heavy_ready, hiyuki_second_stage, icon_lit, liberation_ready,
+                                        lucilla_transformed, next_member, skill_cooldown, switch_locked)
+from src.combat.AndroidTeam import (DEFAULT_ORDER_LABEL, ORDER_KEY, ORDERS, TEAM_SLOTS,
+                                    AndroidTeamConfig, configured_rotation)
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidCombatTask import AndroidCombatBase, SKILL, TEAM_Y, pressed, skill_cooldown
-
-ATTACK = (1025, 566)
-ECHO = (912, 513)
-LIBERATION = (829, 574)
-NEXT_MEMBER = {'hiyuki': 'suisui', 'suisui': 'lucilla', 'lucilla': 'hiyuki'}
-NORMAL_ATTACKS = {'suisui': 2, 'lucilla': 2, 'hiyuki': 6}
+from src.task.AndroidCombatTask import AndroidCombatBase, TEAM_Y, pressed
 
 
 class CombatStop(RuntimeError):
@@ -142,12 +141,6 @@ def distant_enemy_visible(scene, stripes):
     return False
 
 
-def icon_lit(frame, button):
-    x, y = button
-    icon = frame[y - 24:y + 25, x - 24:x + 25]
-    return np.count_nonzero(icon.min(axis=2) > 215) >= 160
-
-
 def touch_pulse(frame, button):
     # Enhanced attacks and skills can cover the gold contact ring. The
     # outer ripple remains visible as a thin, high-contrast circle on touch.
@@ -163,61 +156,24 @@ def touch_pulse(frame, button):
     return bright.any(axis=0).mean() > 0.5
 
 
-def liberation_ready(frame):
-    # A partial energy arc can be nearly full while the central glyph is
-    # still grey. A ready button has both a white glyph and a luminous ring.
-    x, y = LIBERATION
-    if not icon_lit(frame, LIBERATION) or skill_cooldown(frame, LIBERATION):
-        return False
-    # Screen-wide flashes light up both the ring and the glyph background.
-    if np.count_nonzero(frame[y - 20:y + 21, x - 20:x + 21].min(axis=2) < 155) < 200:
-        return False
-    angle = np.arange(64) * (2 * np.pi / 64)
-    radii = np.arange(33, 39)[:, None]
-    ring = frame[np.rint(y + radii * np.sin(angle)).astype(int),
-                 np.rint(x + radii * np.cos(angle)).astype(int)]
-    return (ring.max(axis=2) > 225).any(axis=0).mean() > 0.8
-
-
-def lucilla_transformed(frame):
-    # In this form the pistol is replaced by a diagonal blade and
-    # switching is locked. The skill area alone can also be dark on hit.
-    x, y = ATTACK
-    white = frame[y - 24:y + 25, x - 24:x + 25].min(axis=2) > 210
-    blade = white[:16, -17:].sum() > 80 and white[-17:, :16].sum() > 45
-    return blade and white[:16, :16].sum() < 40 and white[-17:, -17:].sum() < 40
-
-
-def hiyuki_heavy_ready(frame):
-    # The cyan arrow above the attack button prompts a charged strike.
-    arrow = cv2.inRange(frame[498:511, 1011:1037], (213, 194, 85), (255, 255, 210))
-    return cv2.countNonZero(arrow) > arrow.size * 0.55
-
-
-def hiyuki_second_stage(frame):
-    # The finisher is available before its ring turns violet. The split
-    # white disc distinguishes this blue phase from the first cast.
-    x, y = LIBERATION
-    angle = np.arange(64) * (2 * np.pi / 64)
-    ring = frame[np.rint(y + 35 * np.sin(angle)).astype(int), np.rint(x + 35 * np.cos(angle)).astype(int)]
-    blue, green, red = ring.astype(int).T
-    if ((blue - green > 45) & (red - green > 15)).mean() > 0.45:
-        return True
-    white = frame[y - 20:y + 21, x - 20:x + 21].min(axis=2) > 210
-    return (white[3:16, 16:27].mean() > 0.75 and white[22:33, 26:36].mean() > 0.8
-            and white[24:32, 8:13].mean() < 0.2 and white[19:23, 18:24].mean() < 0.15)
-
-
-def switch_locked(frame, active):
-    # A violet finisher normally has a white glyph. During hit stun the
-    # glyph dims while the portraits and even the attack button stay lit.
-    return active == 'hiyuki' and hiyuki_second_stage(frame) and not icon_lit(frame, LIBERATION)
-
-
 def visible_hp(frame):
     # Average across the bar because the HP digits obscure part of its fill.
     health = frame[677:684, 537:735]
     return np.count_nonzero(health.min(axis=2) > 185) / len(health)
+
+
+def fresh_damage_trail(before, frame):
+    # HP digits can hide a small loss. To the right of the digits a hit
+    # replaces white fill with a red strip touching the remaining white bar.
+    old = before[678:683, 680:732].min(axis=2) > 185
+    bar = frame[678:683, 680:732]
+    white = np.count_nonzero(bar.min(axis=2) > 185, axis=0) >= 4
+    red = cv2.inRange(bar, (15, 0, 145), (95, 85, 225))
+    lost = np.count_nonzero(old & (red > 0), axis=0) >= 4
+    # The boundary can include one blended column between white and red.
+    edge = white[:-3].copy()
+    edge[1:] |= white[:-4]
+    return np.any(edge & lost[1:-2] & lost[2:-1] & lost[3:])
 
 
 def zero_hp(frame):
@@ -244,6 +200,18 @@ def objective_pixels(frame):
     return np.count_nonzero(frame[309:327, 68:221].min(axis=2) > 185)
 
 
+def objective_badge_pixels(frame):
+    # The purple tracker badge stays beside the objective even when a
+    # bright floor or a full-screen flash washes out the text.
+    blue, green, red = cv2.split(frame[305:330, 30:65].astype(np.int16))
+    return np.count_nonzero((blue > 155) & (blue - green > 38) & (blue - red > 28))
+
+
+def objective_cleared(frame):
+    bright_text = np.count_nonzero(frame[309:327, 68:221].min(axis=2) > 210)
+    return bright_text < 80 and objective_badge_pixels(frame) < 40
+
+
 def final_boss_phase(frame):
     # Only use the Echo fallback after observing both the active objective
     # and the last part of the health bar. A reset also hides the objective.
@@ -252,6 +220,8 @@ def final_boss_phase(frame):
 
 
 class AndroidAutoCombatTask(AndroidCombatBase):
+    rotation = DEFAULT_ROTATION
+    configurable_team = True
     # Landing and switching can briefly obscure the jump icon or portraits.
     layout_attempts = 9
     target_loss_seconds = 5
@@ -259,38 +229,56 @@ class AndroidAutoCombatTask(AndroidCombatBase):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.name = 'Fixed team auto combat'
-        self.description = ('Hiyuki, Lucilla and Suisui. Use IPC and touch controls. '
-                            'Wait for an enemy health bar and fight one encounter.')
+        self.name = 'Single encounter auto combat'
+        self.description = ('Match slots 1–3 to your in-game team. Use IPC and touch controls. '
+                            'Combat starts when an enemy health bar appears.')
         self.default_config = {'Practice one rotation': False, 'Use Liberation': True, 'Recover at beacon': False}
         self.config_description = {
             'Practice one rotation': 'Use skills and switch back once without requiring an enemy.',
             'Recover at beacon': 'On low HP or defeat, travel once to a visible Resonance Nexus and stop.',
         }
+        if self.configurable_team:
+            self.config_class = AndroidTeamConfig
+            for key, member in zip(TEAM_SLOTS, DEFAULT_TEAM):
+                self.default_config[key] = member
+                self.config_type[key] = {'type': 'drop_down', 'options': list(STRATEGIES)}
+            self.default_config[ORDER_KEY] = DEFAULT_ORDER_LABEL
+            self.config_type[ORDER_KEY] = {'type': 'drop_down', 'options': list(ORDERS)}
+            self.config_description[ORDER_KEY] = 'Switch to the next slot after the active character.'
         self.last_frame = None
         self.engaged_at = None
         self.boss_fight = False
         self.last_boss_highlights = None
+        self.initial_boss_highlights = None
+        self.liberation_highlights = None
         self.previous_drops = set()
 
-    def team(self, frame, *, check_health=True):
+    def team(self, frame, *, check_health=True, reject_mismatch=False):
         # The active character is hidden. Identify both reserves independently
         # since the outgoing character can occupy either portrait slot.
+        candidates = STRATEGIES if self.configurable_team else self.rotation
         slots = {}
         for slot, y in enumerate(TEAM_Y):
             # Returning from the map can shift both portraits 20 px left.
             box = Box(1125, y - 28, 80, 56)
             # Intro-ready portraits have a bright animated outline.
-            matches = [name for name in NEXT_MEMBER
+            matches = [name for name in candidates
                        if self.find_one('team_' + name, frame=frame, box=box, threshold=0.76)]
             if len(matches) != 1 or matches[0] in slots:
+                # The other row may still reveal a member outside the team.
+                continue
+            if matches[0] not in self.rotation:
+                if reject_mismatch:
+                    raise RuntimeError('The visible team does not match the selected characters.')
                 return None
             # A defeated reserve still matches its portrait. Never tap it
             # without a visible HP segment, since that opens a revive dialog.
             if check_health and self.reserve_health(frame, y) == 'empty':
-                return None
+                continue
             slots[matches[0]] = slot
-        active, = NEXT_MEMBER.keys() - slots.keys()
+        if len(slots) != len(TEAM_Y):
+            return None
+        active, = set(self.rotation) - slots.keys()
         return active, slots
 
     @staticmethod
@@ -366,6 +354,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         frame = self.observe()
         warning = self.health_warning(frame) if frame is not None else None
         if not warning:
+            self.record_boss_phase(frame)
             return frame
         # Hits briefly cover reserve bars. Discard the suspect frame even
         # if the next sample clears it, including during a switch retry.
@@ -373,6 +362,27 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         check = self.observe()
         if check is not None and self.health_warning(check) == warning:
             raise CombatStop(*warning)
+
+    def record_boss_phase(self, frame):
+        # The last slice of HP can drain entirely during a switch, a skill
+        # or a liberation. Only a readable boss HUD may replace this baseline.
+        if not self.configurable_team or not self.boss_fight or self.engaged_at is None or frame is None:
+            return
+        if not boss_visible(frame, in_combat=True) or objective_badge_pixels(frame) < 180:
+            return
+        if objective_pixels(frame) <= 450:
+            return
+        near_defeat = final_boss_phase(frame)
+        if not near_defeat and self.last_boss_highlights is None:
+            return
+        if not self.ready(frame):
+            return
+        if not near_defeat:
+            self.last_boss_highlights = None
+            return
+        self.last_boss_highlights = echo_highlights(frame)
+        if self.initial_boss_highlights is not None:
+            self.last_boss_highlights |= self.initial_boss_highlights
 
     def combat_frame(self):
         for attempt in range(self.layout_attempts):
@@ -400,7 +410,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 and all(self.bright_control(frame, name, threshold=0.75) for name in ('world_terminal', 'world_run')))
 
     def ready(self, frame):
-        return self.touch_hud(frame) and self.team(frame) is not None
+        return self.touch_hud(frame) and self.team(frame, reject_mismatch=True) is not None
 
     def controller_idle(self, frame):
         if frame is None or frame.shape != (720, 1280, 3):
@@ -502,6 +512,14 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 return {'Boss reward appeared'}
         return set()
 
+    def tracker_reward(self, frame):
+        # Quest text can cover the lid. Only search just below that text
+        # for the chest base and circular rim. Never mask the cached template
+        # used by normal reward matching and farming.
+        chest = self.executor.feature_set.get_feature_by_name(frame, 'boss_drop')
+        return self.find_one('boss_drop', frame=frame, template=chest.mat[14:],
+                             box=Box(170, 257, 135, 18), threshold=0.86)
+
     def action_frame(self, active, deadline, practice, entering=False, *, switching=False):
         # A transient occlusion must neither trigger more taps nor end a fight
         # immediately. Require two observations before engaging or resuming.
@@ -532,7 +550,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             if practice:
                 return frame, slots
             visible = self.target_visible(frame, in_combat=not entering)
-            if self.boss_fight and visible:
+            if self.boss_fight and visible and not self.configurable_team:
                 near_defeat = boss_visible(frame, in_combat=True) and final_boss_phase(frame)
                 self.last_boss_highlights = echo_highlights(frame) if near_defeat else None
             if self.engaged_at is not None and not visible:
@@ -545,8 +563,12 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 evidence = drops
                 # The chest marker can be off screen. Require the objective
                 # to disappear and a new, stable silhouette across three frames.
-                if self.last_boss_highlights is not None and objective_pixels(frame) < 80:
-                    highlights = echo_highlights(frame) & ~self.last_boss_highlights
+                cleared = objective_cleared(frame) if self.configurable_team else objective_pixels(frame) < 80
+                baseline = self.last_boss_highlights
+                if baseline is None and self.liberation_highlights is not None and self.tracker_reward(frame):
+                    baseline = self.liberation_highlights
+                if baseline is not None and cleared:
+                    highlights = echo_highlights(frame) & ~baseline
                     if previous is not None:
                         overlap = highlights & previous
                         if echo is not None and np.count_nonzero(overlap & echo) > 1150:
@@ -556,9 +578,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 else:
                     echo = previous = None
             else:
+                self.liberation_highlights = None
                 evidence.clear()
                 echo = previous = None
-            can_act = visible and not (switching and switch_locked(frame, active))
+            can_act = visible and not (switching and self.switch_disabled(frame, active))
             if can_act and seen:
                 return frame, slots
             seen = can_act
@@ -568,9 +591,28 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 self.check_settlement(frame)
                 raise RuntimeError('Expected the default combat touch layout')
             if enemy_visible(frame, in_combat=True):
-                locked = switching and switch_locked(frame, active)
+                locked = switching and self.switch_disabled(frame, active)
                 raise CombatStop('Unknown', 'Action still locked' if locked else 'No stable enemy health bar')
             raise CombatStop('Disengaged', 'Target lost without victory evidence')
+
+    def switch_disabled(self, frame, active):
+        if switch_locked(frame, active):
+            return True
+        # During knockback the portraits and attack button can remain lit
+        # after HP stops falling. A dim skill without a timer is not a
+        # recovery frame. Charged skills can legitimately hide their icon.
+        verified = self.configurable_team and self.engaged_at is not None and self.info.get('Confirmed switches')
+        if not verified or STRATEGIES[active].skill_charge:
+            return False
+        return not icon_lit(frame, SKILL) and not skill_cooldown(frame)
+
+    def switch_blocked(self, frame, active, slots):
+        if self.switch_disabled(frame, active):
+            return True
+        # The missing portrait is only a hypothesis until the first switch.
+        # A different hidden member may also be in a switch-locked form.
+        return self.configurable_team and any(
+            strategy.transformed(frame) for name, strategy in STRATEGIES.items() if name not in slots)
 
     def change_character(self, touch, slot, active, expected, deadline, practice):
         for attempt in range(2):
@@ -583,6 +625,9 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             unchanged = 0
             waiting_for_recovery = False
             previous_hp = None
+            previous_frame = None
+            echo_stunned = False
+            can_retry = not practice and attempt == 0
             for sample in range(18):
                 need_more_frames = waiting_for_recovery and unchanged < 3 and monotonic() < deadline
                 if sample >= 6 and not need_more_frames:
@@ -591,9 +636,12 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 frame = self.guarded_frame()
                 if not self.ready(frame):
                     unchanged = 0
+                    previous_frame = None
                     continue
                 current, slots = self.team(frame)
                 if current == expected:
+                    # Both distinct reserves belong to the selected trio. With
+                    # the target missing they must be the outgoing and untouched members.
                     self.info_add('Confirmed switches')
                     return
                 if current != active or slots[expected] != slot:
@@ -603,7 +651,17 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 hp = visible_hp(frame)
                 took_hit = previous_hp is not None and 12 <= hp <= previous_hp - 5
                 previous_hp = hp
-                if not practice and attempt == 0 and (switch_locked(frame, active) or took_hit):
+                # A skill on cooldown masks hit stun. A newly disabled Echo
+                # and red damage trail invalidate the retry even on a small hit.
+                if can_retry and self.configurable_team and not skill_cooldown(frame, ECHO):
+                    if icon_lit(frame, ECHO):
+                        echo_stunned = False
+                    elif previous_frame is not None:
+                        was_ready = icon_lit(previous_frame, ECHO) and not skill_cooldown(previous_frame, ECHO)
+                        if was_ready and fresh_damage_trail(previous_frame, frame):
+                            echo_stunned = True
+                previous_frame = frame
+                if can_retry and (self.switch_blocked(frame, active, slots) or took_hit or echo_stunned):
                     waiting_for_recovery = True
                     unchanged = 0
                     continue
@@ -621,11 +679,23 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         raise CombatInputUnconfirmed('Character switch unconfirmed')
 
     def cast_liberation(self, touch, active, deadline, *, finisher=False):
+        # A finisher may skip the low-HP phase entirely. In that case an
+        # Echo alone is insufficient: also require a new partial chest on
+        # every clear post-cast frame, and disarm if the enemy returns.
+        before = self.last_frame
+        highlights = None
+        if self.configurable_team and self.boss_fight and before is not None and not self.previous_drops:
+            tracked = boss_visible(before, in_combat=True) and objective_badge_pixels(before) >= 180
+            if tracked and objective_pixels(before) > 450 and not self.tracker_reward(before):
+                highlights = echo_highlights(before)
+                if self.initial_boss_highlights is not None:
+                    highlights |= self.initial_boss_highlights
         with touch.finger(1, *LIBERATION):
             touch.hold(0.75 if finisher else 0.12)
         # The cutscene hides the whole HUD. Do not interpret it as a lost
         # enemy or send more input before the same character returns.
-        until = min(deadline, monotonic() + (22 if active == 'lucilla' else 8))
+        strategy = STRATEGIES[active]
+        until = min(deadline, monotonic() + strategy.liberation_timeout)
         self.sleep(0.6)
         recovered = False
         while monotonic() < until:
@@ -633,9 +703,15 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             if self.ready(frame):
                 if self.team(frame)[0] != active:
                     raise RuntimeError('Unexpected active character after liberation')
-                advanced = active == 'hiyuki' and not finisher and hiyuki_second_stage(frame)
+                if highlights is not None and boss_visible(frame, in_combat=True):
+                    if self.tracker_reward(frame):
+                        highlights = None
+                    else:
+                        highlights |= echo_highlights(frame)
+                advanced = not finisher and strategy.second_stage(frame)
                 spent = advanced or not liberation_ready(frame)
                 if spent and recovered:
+                    self.liberation_highlights = highlights
                     self.info_add('Confirmed combat inputs')
                     self.info_add('Confirmed liberations')
                     return
@@ -650,6 +726,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
     def wait_for_skill_feedback(self, active, before, frame, deadline, dimmed=None):
         # A cooldown can arrive after the contact ripple has already faded.
         # Keep observing the same cast without extending or repeating the tap.
+        strategy = STRATEGIES[active]
         start_hp = visible_hp(before)
         start = monotonic()
         until = min(deadline, start + 0.6)
@@ -659,12 +736,21 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     and enemy_visible(dimmed, in_combat=True))
         finisher_locked = disabled and switch_locked(dimmed, active)
         damaged = disabled and 12 <= visible_hp(dimmed) <= start_hp - 10
+        # Simultaneous loss of both lit controls and a fresh damage trail
+        # distinguish stagger from a fading skill icon or an Echo cooldown.
+        def staggered(reference, sample):
+            return (self.configurable_team and icon_lit(reference, ECHO) and not skill_cooldown(reference, ECHO)
+                    and not icon_lit(sample, ECHO) and not skill_cooldown(sample, ECHO)
+                    and fresh_damage_trail(reference, sample))
+
+        both_disabled = disabled and staggered(before, dimmed)
+        recovery_limit = min(deadline, start + 2.5)
         if disabled:
-            until = min(deadline, start + 2.5)
-        recovered = False
+            until = recovery_limit
+        recovery_frame = None
         while monotonic() < until:
             if not self.ready(frame):
-                recovered = False
+                recovery_frame = None
                 self.sleep(0.08)
                 frame = self.guarded_frame()
                 continue
@@ -676,23 +762,35 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             # Hiyuki's violet finisher provides an independent lock signal
             # only if it dims with the skill and recovers in the same phase.
             if not enemy_visible(frame, in_combat=True):
-                recovered = False
-            elif active in ('hiyuki', 'suisui') and not icon_lit(frame, SKILL):
+                recovery_frame = None
+            elif not strategy.skill_charge and not icon_lit(frame, SKILL):
                 disabled = True
                 damaged = damaged or 12 <= visible_hp(frame) <= start_hp - 10
+                both_disabled = both_disabled or staggered(before, frame)
                 finisher_locked = finisher_locked or switch_locked(frame, active)
-                recovered = False
-                until = min(deadline, start + 2.5)
+                # A second hit can interrupt the two-frame recovery check.
+                # Keep the cap relative to the original cast even under repeated hits.
+                if recovery_frame is not None and staggered(recovery_frame, frame):
+                    recovery_limit = min(deadline, start + 5)
+                recovery_frame = None
+                until = recovery_limit
             elif disabled:
                 # A healing tick can partially refill the bar during knockback.
                 lost_hp = 12 <= visible_hp(frame) <= start_hp - (5 if damaged else 10)
-                unlocked = finisher_locked and hiyuki_second_stage(frame) and icon_lit(frame, LIBERATION)
-                ready = (lost_hp or unlocked) and not switch_locked(frame, active)
-                if ready and recovered:
+                unlocked = finisher_locked and strategy.second_stage(frame) and icon_lit(frame, LIBERATION)
+                echo_restored = both_disabled and icon_lit(frame, ECHO) and not skill_cooldown(frame, ECHO)
+                ready = (lost_hp or unlocked or echo_restored) and not switch_locked(frame, active)
+                if ready and recovery_frame is not None:
                     return 'interrupted'
-                recovered = ready
+                recovery_frame = frame if ready else None
             self.sleep(0.08)
             frame = self.guarded_frame()
+        # A final hit can remove the enemy before the timer is readable.
+        # Observe settlement without counting the cast or sending another tap.
+        if self.configurable_team and self.engaged_at is not None and self.ready(frame):
+            if self.team(frame)[0] == active and not self.target_visible(frame, in_combat=True):
+                if not self.action_frame(active, deadline, False):
+                    raise CombatStop('Timeout', 'Combat time limit')
         return 'unconfirmed'
 
     def use_button(self, touch, button, active, *, heavy=False, before=None, deadline=None, in_combo=False):
@@ -703,20 +801,30 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 return True
             return button != ATTACK and skill_cooldown(frame, button)
 
-        charging = active == 'lucilla' and button == SKILL
+        strategy = STRATEGIES[active]
+        charging = button == SKILL and strategy.skill_charge > 0
+        enhanced = self.configurable_team and heavy and strategy.heavy_prompt is not None and before is not None
+        stale_pulse = enhanced and touch_pulse(before, button)
+        contact = False
         with touch.finger(1, *button):
             if charging or heavy:
                 # A hit can obscure the portraits during Lucilla's charge.
                 # Confirm the original contact, never repeat it on recovery.
-                for delay in (0.08, 0.04, 0.04, 0.06, 0.1, 0.1):
+                # The cyan prompt covers the gold ring. Sample the initial
+                # ripple earlier, before the expanding circle leaves the HUD.
+                delays = (0.04, 0.04) if enhanced else (0.08,)
+                for delay in (*delays, 0.04, 0.04, 0.06, 0.1, 0.1):
                     touch.hold(delay)
                     frame = touch.capture.get_frame()
-                    if frame is not None and frame.shape == (720, 1280, 3) and confirmed(frame):
-                        touch.hold(1.25 if charging else 0.48)
+                    if frame is None or frame.shape != (720, 1280, 3):
+                        continue
+                    if stale_pulse:
+                        stale_pulse = touch_pulse(frame, button)
+                        continue
+                    if confirmed(frame):
+                        contact = True
+                        touch.hold(strategy.skill_charge if charging else 0.48)
                         break
-                else:
-                    self.check_frame(frame)
-                    raise CombatInputUnconfirmed(f'{active} charge unconfirmed')
             else:
                 # Feedback can arrive after release. Extending the press to
                 # wait for a cloud frame can turn a basic attack into a heavy.
@@ -726,6 +834,22 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 early = touch.capture.get_frame()
                 touch.hold(0.05)
                 frame = touch.capture.get_frame()
+        if (charging or heavy) and not contact:
+            self.check_frame(frame)
+            # A missed prompt contact cannot be proved by its disappearance.
+            # Abandon this chain only on a stable HUD. The next action_frame
+            # must still verify the switch lock, target and combat deadline.
+            if enhanced and deadline is not None:
+                for _ in range(2):
+                    if monotonic() >= deadline:
+                        raise CombatStop('Timeout', 'Combat time limit')
+                    check = self.guarded_frame()
+                    if not self.ready(check) or self.team(check)[0] != active:
+                        raise CombatInputUnconfirmed(f'{active} charge unconfirmed')
+                    self.sleep(0.08)
+                self.log_info(f'{active} charge feedback lost, ending combo without retry')
+                return False
+            raise CombatInputUnconfirmed(f'{active} charge unconfirmed')
         if not charging and not heavy:
             # Only look for the ring/cooldown here. The HUD can animate away
             # during an attack. action_frame revalidates it before any input.
@@ -736,6 +860,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                     frame = self.next_frame()
                 sample = early if attempt == 0 else frame
                 if sample is not None and sample.shape == (720, 1280, 3):
+                    self.record_boss_phase(sample)
                     if confirmed(sample):
                         break
                     if button == SKILL and before is not None and not icon_lit(sample, SKILL):
@@ -764,31 +889,51 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 if feedback != 'confirmed':
                     raise CombatInputUnconfirmed(f'{active} touch unconfirmed at {button}')
         self.info_add('Confirmed combat inputs')
-        if heavy and active == 'hiyuki':
+        if heavy and strategy.heavy_prompt is not None:
             # The cyan prompt can outlast the charge. Do not issue another
             # hold for the same prompt, even when the contact ring has faded.
-            until = min(deadline, monotonic() + 1.5)
+            prompt_timeout = 3 if enhanced else 1.5
+            until = min(deadline, monotonic() + prompt_timeout)
             while monotonic() < until:
                 frame = self.guarded_frame()
                 if self.ready(frame):
                     if self.team(frame)[0] != active:
                         raise RuntimeError('Unexpected active character after heavy attack')
-                    if not hiyuki_heavy_ready(frame) or not enemy_visible(frame, in_combat=True):
+                    if not strategy.heavy_prompt(frame) or not enemy_visible(frame, in_combat=True):
                         return
                 self.sleep(0.08)
             return False
         if button != ATTACK:
             self.sleep(0.65)
 
-    def finish_transformation(self, touch, state, deadline, practice):
+    def finish_transformation(self, touch, state, deadline, practice, *, active=None):
         # Recheck the enemy and the transformation between short holds.
         # Never switch blindly when the form or combat timer expires.
+        if active is None:
+            active, _ = self.team(state[0])
+        strategy = STRATEGIES[active]
+        if strategy.transformation is None:
+            return state
         until = min(deadline, monotonic() + 16)
-        while state and lucilla_transformed(state[0]):
+        while state and strategy.transformed(state[0]):
             if monotonic() >= until:
                 raise CombatStop('Timeout', 'Transformation timed out')
-            self.use_button(touch, ATTACK, 'lucilla', heavy=True)
-            state = self.action_frame('lucilla', until, practice)
+            self.use_button(touch, ATTACK, active, heavy=True)
+            state = self.action_frame(active, until, practice)
+        return state
+
+    def prepare_first_switch(self, touch, state, active, deadline, practice):
+        if not self.configurable_team:
+            return self.finish_transformation(touch, state, deadline, practice, active=active)
+        # Wait out a transformation without attacking as the unverified member.
+        until = min(deadline, monotonic() + 16)
+        while state and self.switch_blocked(state[0], active, state[1]):
+            if monotonic() >= until:
+                raise CombatStop('Timeout', 'Transformation timed out')
+            self.sleep(0.12)
+            state = self.action_frame(active, until, practice, switching=True)
+        if not state:
+            raise CombatStop('Timeout', 'Transformation timed out')
         return state
 
     def run(self):
@@ -797,14 +942,19 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         self.engaged_at = None
         self.boss_fight = False
         self.last_boss_highlights = None
+        self.initial_boss_highlights = None
+        self.liberation_highlights = None
         self.previous_drops.clear()
         self.info_clear()
         for key in ('Confirmed switches', 'Confirmed combat inputs', 'Confirmed liberations', 'Completed rotations'):
             self.info_set(key, 0)
-        practice = self.config.get('Practice one rotation') is True
+        settings = dict(self.config)
+        practice = settings.get('Practice one rotation') is True
         outcome, reason = 'Unknown', 'Combat interrupted'
         try:
-            outcome, reason = self.fight(MuMuTouch(self.executor), practice)
+            if self.configurable_team:
+                self.rotation = configured_rotation(settings)
+            outcome, reason = self.fight(MuMuTouch(self.executor), practice, settings=settings)
         except CombatStop as stop:
             outcome, reason = stop.outcome, str(stop)
         except Exception as error:
@@ -821,8 +971,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 self.screenshot('combat_' + outcome.replace(' ', '_'), frame=self.last_frame)
             self.last_frame = None
             self.last_boss_highlights = None
+            self.initial_boss_highlights = None
+            self.liberation_highlights = None
 
-        if not practice and outcome in ('Low HP', 'Death') and self.config.get('Recover at beacon') is True:
+        if not practice and outcome in ('Low HP', 'Death') and settings.get('Recover at beacon') is True:
             self.info_set('Beacon recovery', 'Unconfirmed')
             try:
                 self.recover_at_beacon()
@@ -832,8 +984,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 self.last_frame = None
         return self.report
 
-    def fight(self, touch, practice):
-        use_liberation = not practice and self.config.get('Use Liberation', True) is True
+    def fight(self, touch, practice, *, settings=None):
+        if settings is None:
+            settings = self.config
+        use_liberation = not practice and settings.get('Use Liberation', True) is True
         active, _ = self.team(self.combat_frame() if practice else self.prepare_touch())
         start = active
         deadline = monotonic() + self.combat_seconds
@@ -844,45 +998,38 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             self.engaged_at = monotonic()
             self.boss_fight = boss_visible(state[0])
             self.previous_drops = self.drops(state[0])
-        if active == 'lucilla':
-            state = self.finish_transformation(touch, state, deadline, practice)
+            if self.configurable_team and self.boss_fight:
+                self.initial_boss_highlights = echo_highlights(state[0])
+                if self.tracker_reward(state[0]):
+                    self.previous_drops.add('Covered boss reward')
+                self.record_boss_phase(state[0])
+        state = self.prepare_first_switch(touch, state, active, deadline, practice)
         rotation_complete = True
         while state:
             # Observe the previously hidden third portrait before attacking.
             _, slots = state
-            target = NEXT_MEMBER[active]
+            target = next_member(self.rotation, active)
             self.change_character(touch, slots[target], active, target, deadline, practice)
             active = target
-            buttons = (SKILL, ECHO)
-            if use_liberation:
-                buttons += (LIBERATION,)
-            buttons += (ATTACK,) * NORMAL_ATTACKS[active]
-            # Hiyuki can finish charging during her enhanced attack chain.
-            if use_liberation and active == 'hiyuki':
-                buttons += (LIBERATION,)
-            for index, button in enumerate(buttons):
+            strategy = STRATEGIES[active]
+            buttons = strategy.buttons(use_liberation)
+            for index in range(len(buttons)):
                 state = self.action_frame(active, deadline, practice)
                 if not state:
                     break
                 frame, _ = state
-                if active == 'lucilla' and lucilla_transformed(frame):
-                    state = self.finish_transformation(touch, state, deadline, practice)
+                if strategy.transformed(frame):
+                    state = self.finish_transformation(touch, state, deadline, practice, active=active)
                     break
-                if button == LIBERATION:
-                    if liberation_ready(frame):
-                        finisher = active == 'hiyuki' and hiyuki_second_stage(frame)
-                        if not finisher or index == len(buttons) - 1:
-                            self.cast_liberation(touch, active, deadline, finisher=finisher)
+                action = strategy.action(frame, buttons, index, practice)
+                if action is None:
                     continue
-                # Knockback can disable a skill without showing a timer.
-                if not practice and button == SKILL and switch_locked(frame, active):
+                if action.button == LIBERATION:
+                    self.cast_liberation(touch, active, deadline, finisher=action.finisher)
                     continue
-                if button != ATTACK and (not icon_lit(frame, button) or skill_cooldown(frame, button)):
-                    continue
-                heavy = not practice and active == 'hiyuki' and button == ATTACK and hiyuki_heavy_ready(frame)
-                in_combo = not practice and button == ATTACK and buttons[index - 1] == ATTACK
-                confirmed = self.use_button(touch, button, active, heavy=heavy, before=None if practice else frame,
-                                            deadline=deadline, in_combo=in_combo)
+                confirmed = self.use_button(touch, action.button, active, heavy=action.heavy,
+                                            before=None if practice else frame, deadline=deadline,
+                                            in_combo=action.in_combo)
                 if confirmed is False:
                     rotation_complete = False
                     break
@@ -902,6 +1049,9 @@ class AndroidAutoCombatTask(AndroidCombatBase):
 
 
 class AndroidFarmCombatTask(AndroidAutoCombatTask):
+    # Farming still uses the original team and has its own entry checks.
+    configurable_team = False
+
     def can_skip_input(self, frame):
         return self.target_visible(frame, in_combat=True)
 

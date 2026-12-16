@@ -209,6 +209,12 @@
       "file_name": "domain_exit.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 36,
+      "file_name": "combat_verina_upper.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -1212,6 +1218,19 @@
       ],
       "area": 1809.0,
       "iscrowd": 0
+    },
+    {
+      "id": 168,
+      "image_id": 36,
+      "category_id": 79,
+      "bbox": [
+        1130.0,
+        166.0,
+        41.0,
+        44.0
+      ],
+      "area": 1804.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -1598,6 +1617,11 @@
     {
       "id": 78,
       "name": "domain_exit",
+      "supercategory": ""
+    },
+    {
+      "id": 79,
+      "name": "team_verina",
       "supercategory": ""
     }
   ]
