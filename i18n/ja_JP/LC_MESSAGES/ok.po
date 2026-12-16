@@ -2544,3 +2544,9 @@ msgstr "緋雪、ルシラー、Suisui（1 → 3 → 2）または緋雪、ヴ�
 
 msgid "Unsupported farming team or rotation order."
 msgstr "周回に対応していない編成または交代順です。"
+
+msgid "Resident auto combat"
+msgstr "常駐自動戦闘"
+
+msgid "Use the single encounter team and Liberation settings in the open world."
+msgstr "オープンワールドで単発自動戦闘のチームと共鳴解放の設定を使用します。"

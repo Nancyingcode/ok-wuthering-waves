@@ -2670,3 +2670,9 @@ msgstr "緋雪、洛瑟菈、穗穗（1 → 3 → 2）或緋雪、維里奈、�
 
 msgid "Unsupported farming team or rotation order."
 msgstr "不支援該刷取隊伍或循環順序。"
+
+msgid "Resident auto combat"
+msgstr "常駐自動戰鬥"
+
+msgid "Use the single encounter team and Liberation settings in the open world."
+msgstr "在大世界使用單場自動戰鬥的隊伍與共鳴解放設定。"

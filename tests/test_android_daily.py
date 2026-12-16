@@ -9,13 +9,14 @@ from ok import Box
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
-from src.mumu import ANDROID_TASKS, daily_config
+from src.mumu import ANDROID_TASKS, android_config, daily_config
 from src.task.AndroidAutoCombatTask import AndroidAutoCombatTask
 from src.task.AndroidCombatTask import AndroidCombatTask
 from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask, CHESTS
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
+from src.task.AndroidResidentCombatTask import AndroidResidentCombatTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from src.task.AndroidTask import read_number
 
@@ -63,6 +64,11 @@ class TestAndroidDaily(unittest.TestCase):
                  AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask, AndroidDailyRoutineTask)
         self.assertEqual(config['onetime_tasks'], [[cls.__module__, cls.__name__] for cls in tasks])
         self.assertEqual(len(daily_config()['onetime_tasks']), 1)
+        self.assertFalse(daily_config().get('trigger_tasks'))
+        self.assertFalse(daily_config(tasks=(AndroidDailyClaimTask,)).get('trigger_tasks'))
+        self.assertEqual(android_config()['onetime_tasks'], config['onetime_tasks'])
+        self.assertEqual(android_config()['trigger_tasks'],
+                         [[AndroidResidentCombatTask.__module__, AndroidResidentCombatTask.__name__]])
         claim = self.make_task(AndroidDailyClaimTask)
         self.assertNotEqual(self.task.name, claim.name)
         self.assertTrue(claim.claim_rewards)

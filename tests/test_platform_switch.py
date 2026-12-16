@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from concurrent.futures import Future
 from pathlib import Path
+from threading import Lock
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -21,6 +22,7 @@ from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
+from src.task.AndroidResidentCombatTask import AndroidResidentCombatTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 from tests.test_android_daily import screenshot
 from tests.test_android_daily_routine import VERINA_SETTINGS, VERINA_TEAM, progress
@@ -48,6 +50,7 @@ class TestPlatformSwitch(unittest.TestCase):
         self.features = object()
         self.executor = self.og.executor
         self.executor.configure_mock(paused=True, current_task=None, exclusive_owner=None, current_job=None,
+                                     lock=Lock(), onetime_task_queue=[],
                                      onetime_tasks=self.tasks, trigger_tasks=self.triggers, feature_set=self.features,
                                      device_manager=self.pc, scene=None, debug=False, config={})
         self.future = Future()
@@ -93,7 +96,21 @@ class TestPlatformSwitch(unittest.TestCase):
         self.assertIs(self.og.ok.device_manager, android)
         self.assertEqual(android.get_preferred_capture(), 'ipc')
         self.assertEqual([type(task) for task in self.executor.onetime_tasks], list(ANDROID_TASKS))
-        self.assertFalse(self.executor.trigger_tasks)
+        trigger, = self.executor.trigger_tasks
+        self.assertIsInstance(trigger, AndroidResidentCombatTask)
+        self.assertFalse(trigger.enabled)
+        self.assertFalse(self.switch.resident.isHidden())
+        self.executor.get_task_by_class.return_value = trigger
+        self.switch.resident.click()
+        self.assertTrue(trigger.enabled)
+        self.switch.pause_resident(True)
+        self.assertFalse(trigger.enabled)
+        self.assertFalse(self.switch.resident.isChecked())
+        with patch.object(trigger, 'running', True):
+            self.switch.resident.click()
+            self.assertFalse(trigger.enabled)
+            self.assertFalse(self.switch.resident.isChecked())
+        self.switch.resident.click()
         self.assertIsNot(self.executor.feature_set, self.features)
         routine = self.executor.onetime_tasks[-1]
         self.assertIsInstance(routine, AndroidDailyRoutineTask)
@@ -113,6 +130,8 @@ class TestPlatformSwitch(unittest.TestCase):
         self.switch.mode.setCurrentIndex(0)
         self.assertFalse(self.switch.timer.isActive())
         self.assertTrue(self.switch.schedule.isHidden())
+        self.assertTrue(self.switch.resident.isHidden())
+        self.assertFalse(trigger.enabled)
         self.error.assert_not_called()
         self.assertIsNone(android.capture_method)
         self.assertTrue(self.pc_page.isEnabled())
@@ -122,6 +141,22 @@ class TestPlatformSwitch(unittest.TestCase):
         self.assertIs(self.executor.trigger_tasks, self.triggers)
         self.assertTrue(self.triggers[0].enabled)
         self.assertEqual(self.events.task_list_updated.emit.call_count, 2)
+
+    def test_schedule_skips_engaged_trigger_and_queue_but_not_idle_sampling(self):
+        self.switch.pc = Mock()
+        trigger = AndroidResidentCombatTask(self.executor, self.og.app)
+        self.executor.current_task = trigger
+        with patch('src.gui.PlatformSwitch.InfoBar.warning') as warning:
+            for engaged, queue in [(True, []), (False, self.tasks), (False, [])]:
+                trigger.engaged = engaged
+                self.executor.onetime_task_queue = queue
+                self.switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(60))
+                self.switch.schedule.setChecked(True)
+                self.switch.start_at.setDateTime(QDateTime.currentDateTime().addSecs(-1))
+                self.switch.start_scheduled()
+                self.assertFalse(self.switch.schedule.isChecked())
+            self.assertEqual(warning.call_count, 2)
+        self.og.app.start_controller.start.assert_called_once_with(self.executor.get_task_by_class.return_value)
 
     def test_schedule_starts_once_and_never_queues_or_catches_up(self):
         switch = self.switch

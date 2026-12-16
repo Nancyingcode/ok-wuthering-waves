@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from scripts.mumu_probe import MuMuProbe, mumu_config
-from src.mumu import ANDROID_TASKS, daily_config
+from src.mumu import android_config, daily_config
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 from src.task.AndroidTask import PACKAGES
 
@@ -31,8 +31,8 @@ def main():
         parser.error('Require a non-negative index')
     config = mumu_config(args.manager, args.index, args.backend, args.mcp)
     task_class = AndroidDailyClaimTask if args.claim else AndroidDailyTask
-    tasks = ANDROID_TASKS if args.mcp and args.client == 'cloud' else (task_class,)
-    app = MuMuProbe({**config, **daily_config(args.client, tasks=tasks)})
+    tasks = android_config() if args.mcp and args.client == 'cloud' else daily_config(args.client, tasks=(task_class,))
+    app = MuMuProbe({**config, **tasks})
     try:
         app.device_manager.verify_target(PACKAGES[args.client])
         if args.mcp:
