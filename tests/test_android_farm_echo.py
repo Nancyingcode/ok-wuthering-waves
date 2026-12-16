@@ -1,9 +1,15 @@
+from itertools import count
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
+from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask, echo_direction
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
+
+SECOND_TEAM = AndroidTeam(('hiyuki', 'verina', 'suisui'), (1, 2, 3))
 
 
 class TestAndroidFarmEcho(AndroidCombatCase):
@@ -81,6 +87,87 @@ class TestAndroidFarmEcho(AndroidCombatCase):
                 self.task.run()
         self.task.next_frame.assert_not_called()
         self.down.assert_not_called()
+
+    def test_unverified_order_or_visible_mismatch_stops_before_navigation(self):
+        t = self.task
+        t.get_task_by_class = Mock()
+        t.config[TEAM_SLOTS[1]] = 'verina'
+        with self.assertRaises(ValueError):
+            t.run()
+        with self.assertRaises(ValueError):
+            t.run(team=AndroidTeam(order=(1, 2, 3)))
+        t.next_frame.assert_not_called()
+        t.next_frame.return_value = self.world
+        with self.assertRaisesRegex(RuntimeError, 'visible team'):
+            t.run(team=SECOND_TEAM)
+        t.get_task_by_class.assert_not_called()
+        t.click_box.assert_not_called()
+        self.down.assert_not_called()
+        self.assertEqual(t.lineup, AndroidTeam())
+        t.screenshot.assert_called_once()
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_card_rechecks_second_team_after_first_retreat(self, hold):
+        t = self.task
+        self.assertEqual(configured_team(t.default_config), AndroidTeam())
+        self.assertIn('verina', t.config_type[TEAM_SLOTS[1]]['options'])
+        t.config.update({TEAM_SLOTS[1]: 'verina', ORDER_KEY: '1 → 2 → 3', 'Repeat Farm Count': 2})
+        t.travel = Mock()
+        t.approach = Mock()
+        t.return_to_nexus = Mock()
+        start = screenshot('combat_verina_upper.png')
+        start[35:61, 442:846] = screenshot('combat_boss.png')
+        active = screenshot('combat_verina_ready.png')
+        prompt = screenshot('combat_result.png')
+        end = active.copy()
+        end[380:470, :1000] = prompt[380:470, :1000]
+        t.loot_frame = Mock(side_effect=[prompt, prompt])
+        t.ocr = Mock(return_value=[SimpleNamespace(name='万匣牢·朽躯')])
+        # Both teams can hide slot 2. On the second trip the first switch
+        # exposes Lucilla instead of Verina, so no attack may follow it.
+        hidden = screenshot('combat_switched.png')
+        hidden[35:61, 442:846] = screenshot('combat_boss.png')
+        wrong = self.world.copy()
+        wrong[248:310, 1140:1210] = hidden[156:218, 1140:1210]
+        t.next_frame.side_effect = [start] * 3 + [active, end, end, active] + [hidden] * 3 + [wrong]
+        with self.assertRaisesRegex(RuntimeError, 'visible team'):
+            t.run()
+        self.assertEqual([tap.args[3:] for tap in self.down.call_args_list], [(1173, 186), (1173, 278)])
+        self.assertEqual(t.report['Boss defeats'], 1)
+        self.assertEqual(t.report['Echoes absorbed'], 1)
+        t.click_box.assert_called_once()
+        self.assertEqual(t.click_box.call_args.args[0].name, 'absorb')
+        t.return_to_nexus.assert_called_once()
+        self.assertEqual(t.travel.call_count, 2)
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_existing_drop_cannot_confirm_wanji_defeat(self, hold):
+        t = self.task
+        t.approach = Mock()
+        t.return_to_nexus = Mock()
+        t.log_warning = Mock()
+        t.collect = Mock()
+        start = self.boss_frame()
+        end = self.world.copy()
+        end[248:310, 1140:1210] = screenshot('combat_switched.png')[156:218, 1140:1210]
+        for frame in (start, end):
+            frame[380:470, :1000] = screenshot('combat_result.png')[380:470, :1000]
+
+        def travel():
+            t.next_frame.return_value = start
+
+        def switch(*args):
+            t.next_frame.return_value = end
+            return 0
+
+        t.travel = travel
+        self.down.side_effect = switch
+        with patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=count(step=0.25)):
+            report = t.run()
+        self.assertEqual(report['Combat result'], 'Disengaged')
+        self.assertEqual(report['Boss defeats'], 0)
+        self.assertEqual(t.return_to_nexus.call_count, 2)
+        t.collect.assert_not_called()
 
     def test_wait_for_respawn_then_stop_on_aggro(self):
         spawn = self.world.copy()
@@ -176,7 +263,7 @@ class TestAndroidFarmEcho(AndroidCombatCase):
             t.confirm_absorption()
         t.click_box.assert_not_called()
 
-    def setup_farm(self):
+    def setup_farm(self, *, mock_collect=True):
         t = self.task
         t.travel = Mock()
         t.approach = Mock()
@@ -187,7 +274,8 @@ class TestAndroidFarmEcho(AndroidCombatCase):
             raise CombatStop('Victory', 'Boss reward appeared')
 
         t.fight = Mock(side_effect=win)
-        t.collect = Mock(side_effect=[True, False])
+        if mock_collect:
+            t.collect = Mock(side_effect=[True, False])
         return t
 
     def test_count_defeats_separately_from_drops_and_reset(self):
@@ -205,6 +293,36 @@ class TestAndroidFarmEcho(AndroidCombatCase):
         self.assertEqual(report['Combat result'], 'Disconnected')
         self.assertEqual(t.return_to_nexus.call_count, 2)
 
+    def test_explicit_team_covers_navigation_pickup_and_retreat_without_writing_card(self):
+        t = self.setup_farm(mock_collect=False)
+        t.config.update({'Use Liberation': False, TEAM_SLOTS[1]: 'bad', 'Repeat Farm Count': 3})
+        saved = dict(t.config)
+        frame = screenshot('combat_verina_upper.png')
+        turned = frame.copy()
+        turned[380:545, 290:500] = self.world[380:545, 290:500]
+        t.next_frame.side_effect = [frame, turned] * 7
+        t.turn = Mock()
+        t.move = Mock()
+
+        def verify_team(*args):
+            self.assertTrue(t.ready(frame))
+            self.assertEqual(t.lineup, SECOND_TEAM)
+            self.assertEqual(t.config, saved)
+            self.assertEqual(t.combat_seconds, 120)
+
+        for step in (t.travel, t.approach, t.return_to_nexus):
+            step.side_effect = verify_team
+        report = t.run(count=1, team=SECOND_TEAM)
+        self.assertEqual(report['No Echo found'], 1)
+        self.assertEqual(report['Combat result'], 'Victory')
+        t.click_box.assert_not_called()
+        t.return_to_nexus.assert_called_once()
+        self.assertEqual(t.config, saved)
+        self.assertEqual(t.lineup, AndroidTeam())
+        with self.assertRaises(ValueError):
+            t.run()
+        t.travel.assert_called_once()
+
     def test_retreat_and_retry_limit_does_not_count_defeats(self):
         t = self.setup_farm()
         t.fight.side_effect = [CombatInputUnconfirmed('charge'), CombatStop('Disengaged', 'lost')]
@@ -216,13 +334,17 @@ class TestAndroidFarmEcho(AndroidCombatCase):
         t.collect.assert_not_called()
 
     def test_uncertain_pickup_never_restarts_or_recounts(self):
-        t = self.setup_farm()
+        t = self.setup_farm(mock_collect=False)
         t.config['Repeat Farm Count'] = 2
-        t.collect.side_effect = CombatStop('Unknown', 'Absorption unconfirmed')
+        t.loot_frame = Mock(return_value=screenshot('combat_result.png'))
+        t.next_frame.return_value = self.world
+        t.ocr = Mock(return_value=[])
         report = t.run()
         self.assertEqual(report['Boss defeats'], 1)
         self.assertEqual(report['Echoes absorbed'], 0)
         self.assertEqual(report['End reason'], 'Absorption unconfirmed')
+        t.click_box.assert_called_once()
+        self.assertEqual(t.click_box.call_args.args[0].name, 'absorb')
         t.fight.assert_called_once()
         t.return_to_nexus.assert_not_called()
 

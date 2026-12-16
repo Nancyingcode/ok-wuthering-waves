@@ -2529,3 +2529,18 @@ msgstr "確認済みの変身中の攻撃回数"
 
 msgid "Confirmed dodges"
 msgstr "確認済みの回避回数"
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "緋雪、ルシラー、Suisui（1 → 3 → 2）または緋雪、ヴェリーナ、Suisui（1 → 2 → 3）。IPC でオープンワールドから開始。無料の音骸のみ吸収し、結晶波長板は消費しません。"
+
+msgid "Use Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). IPC only. A zero budget only checks Waveplates. Never refill."
+msgstr "緋雪、ルシラー、Suisui（1 → 3 → 2）または緋雪、ヴェリーナ、Suisui（1 → 2 → 3）。IPC 専用。予算が 0 なら残量確認のみ。自動補充なし。"
+
+msgid "Collect daily, mail and Podcast rewards. Optional IPC combat uses this card’s team and each combat card’s Liberation setting."
+msgstr "デイリー、メール、先駆ラジオの報酬を受け取ります。任意の戦闘には IPC が必要です。編成はこのカード、共鳴解放は各戦闘カードの設定を使います。"
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3)."
+msgstr "緋雪、ルシラー、Suisui（1 → 3 → 2）または緋雪、ヴェリーナ、Suisui（1 → 2 → 3）。"
+
+msgid "Unsupported farming team or rotation order."
+msgstr "周回に対応していない編成または交代順です。"

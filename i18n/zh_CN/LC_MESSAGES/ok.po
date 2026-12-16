@@ -2577,3 +2577,18 @@ msgstr "已确认形态攻击次数"
 
 msgid "Confirmed dodges"
 msgstr "已确认闪避次数"
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "绯雪、洛瑟菈、穗穗（1 → 3 → 2）或绯雪、维里奈、穗穗（1 → 2 → 3）。使用 IPC，从大世界启动。只吸收免费声骸，不消耗波片。"
+
+msgid "Use Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). IPC only. A zero budget only checks Waveplates. Never refill."
+msgstr "绯雪、洛瑟菈、穗穗（1 → 3 → 2）或绯雪、维里奈、穗穗（1 → 2 → 3）。仅限 IPC。预算为 0 时仅查询波片，不自动补充。"
+
+msgid "Collect daily, mail and Podcast rewards. Optional IPC combat uses this card’s team and each combat card’s Liberation setting."
+msgstr "领取每日、邮件和先约电台奖励。可选战斗需要 IPC，使用本卡队伍，共鸣解放沿用各战斗卡设置。"
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3)."
+msgstr "绯雪、洛瑟菈、穗穗（1 → 3 → 2）或绯雪、维里奈、穗穗（1 → 2 → 3）。"
+
+msgid "Unsupported farming team or rotation order."
+msgstr "不支持该刷取队伍或循环顺序。"

@@ -215,6 +215,18 @@
       "file_name": "combat_verina_upper.png",
       "width": 1280,
       "height": 720
+    },
+    {
+      "id": 37,
+      "file_name": "domain_portraits.png",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": 38,
+      "file_name": "domain_verina.png",
+      "width": 1280,
+      "height": 720
     }
   ],
   "annotations": [
@@ -1231,6 +1243,71 @@
       ],
       "area": 1804.0,
       "iscrowd": 0
+    },
+    {
+      "id": 174,
+      "image_id": 37,
+      "category_id": 80,
+      "bbox": [
+        308.0,
+        130.0,
+        48.0,
+        48.0
+      ],
+      "area": 2304.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 175,
+      "image_id": 37,
+      "category_id": 81,
+      "bbox": [
+        645.0,
+        146.0,
+        48.0,
+        48.0
+      ],
+      "area": 2304.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 176,
+      "image_id": 37,
+      "category_id": 82,
+      "bbox": [
+        1025.0,
+        140.0,
+        48.0,
+        48.0
+      ],
+      "area": 2304.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 177,
+      "image_id": 38,
+      "category_id": 83,
+      "bbox": [
+        678.0,
+        227.0,
+        48.0,
+        48.0
+      ],
+      "area": 2304.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 178,
+      "image_id": 38,
+      "category_id": 84,
+      "bbox": [
+        739.0,
+        556.0,
+        78.0,
+        25.0
+      ],
+      "area": 1950.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -1622,6 +1699,31 @@
     {
       "id": 79,
       "name": "team_verina",
+      "supercategory": ""
+    },
+    {
+      "id": 80,
+      "name": "domain_face_hiyuki",
+      "supercategory": ""
+    },
+    {
+      "id": 81,
+      "name": "domain_face_lucilla",
+      "supercategory": ""
+    },
+    {
+      "id": 82,
+      "name": "domain_face_suisui",
+      "supercategory": ""
+    },
+    {
+      "id": 83,
+      "name": "domain_face_verina",
+      "supercategory": ""
+    },
+    {
+      "id": 84,
+      "name": "domain_verina",
       "supercategory": ""
     }
   ]

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from ok import Box
 
+from src.combat.AndroidTeam import add_team_settings
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import (AndroidFarmCombatTask, CombatInputUnconfirmed, CombatStop, boss_visible,
                                            enemy_visible)
@@ -21,10 +22,11 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = 'Farm Echo at Wanji'
-        self.description = ('Hiyuki, Lucilla and Suisui. Start in the open world with IPC. '
-                            'Only absorb free Echoes. No Waveplates.')
+        self.description = ('Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). '
+                            'Start in the open world with IPC. Only absorb free Echoes. No Waveplates.')
         self.default_config = {'Repeat Farm Count': 1, 'Use Liberation': True}
         self.config_description = {'Repeat Farm Count': 'Number of boss defeats (1-20). Drops are not guaranteed.'}
+        add_team_settings(self)
 
     def travel_button(self, frame):
         if frame is None or not self.find_one('wanji_title', frame=frame):
@@ -166,10 +168,7 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
         raise CombatStop('Unknown', 'Absorption unconfirmed')
 
     def encounter(self, touch):
-        self.engaged_at = self.last_boss_highlights = None
-        self.skipped_inputs = 0
-        self.boss_fight = False
-        self.previous_drops.clear()
+        self.reset_encounter()
         self.travel()
         self.approach(touch)
         try:
@@ -221,9 +220,13 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
             self.sleep(0.25)
         raise CombatStop('Unknown', 'Cannot confirm retreat')
 
-    def run(self, *, count=None):
-        self.report = self.last_frame = None
+    def run(self, *, count=None, team=None):
+        self.report = None
         self.info_clear()
+        with self.use_team(team):
+            return self._run_farm(count)
+
+    def _run_farm(self, count):
         for key in ('Boss defeats', 'Echoes absorbed', 'No Echo found', 'Failed attempts'):
             self.info_set(key, 0)
         outcome, reason = 'Unknown', 'Combat interrupted'
@@ -245,7 +248,6 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
             self.report = dict(self.info)
             if self.last_frame is not None:
                 self.screenshot('wanji_' + outcome.replace(' ', '_'), frame=self.last_frame)
-            self.last_frame = self.last_boss_highlights = None
         return self.report
 
 

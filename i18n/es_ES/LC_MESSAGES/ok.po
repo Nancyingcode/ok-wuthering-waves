@@ -2514,3 +2514,18 @@ msgstr "Ataques en transformación confirmados"
 
 msgid "Confirmed dodges"
 msgstr "Esquivas confirmadas"
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). Start in the open world with IPC. Only absorb free Echoes. No Waveplates."
+msgstr "Hiyuki, Lucilla y Suisui (1 → 3 → 2) o Hiyuki, Verina y Suisui (1 → 2 → 3). Inicia en el mundo abierto con IPC. Solo absorbe Ecos gratuitos, sin gastar Cristales de Ondas."
+
+msgid "Use Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3). IPC only. A zero budget only checks Waveplates. Never refill."
+msgstr "Hiyuki, Lucilla y Suisui (1 → 3 → 2) o Hiyuki, Verina y Suisui (1 → 2 → 3). Solo IPC. Un límite de 0 solo consulta el saldo. Sin recargas."
+
+msgid "Collect daily, mail and Podcast rewards. Optional IPC combat uses this card’s team and each combat card’s Liberation setting."
+msgstr "Recoge las recompensas diarias, del correo y del Pódcast. El combate opcional requiere IPC y usa el equipo de esta tarjeta y el ajuste de Liberación de cada tarjeta de combate."
+
+msgid "Hiyuki, Lucilla, Suisui (1 → 3 → 2) or Hiyuki, Verina, Suisui (1 → 2 → 3)."
+msgstr "Hiyuki, Lucilla y Suisui (1 → 3 → 2) o Hiyuki, Verina y Suisui (1 → 2 → 3)."
+
+msgid "Unsupported farming team or rotation order."
+msgstr "Equipo u orden de rotación no compatible con el farmeo."

@@ -2,6 +2,7 @@
 
 from ok import Box
 
+from src.combat.AndroidTeam import ORDER_KEY, add_team_settings, farm_team
 from src.task.AndroidAutoCombatTask import enemy_visible
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 from src.task.AndroidDomainTask import AndroidDomainTask, TARGETS, single_cost
@@ -22,7 +23,8 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = 'Daily routine'
-        self.description = 'Collect daily, mail and Podcast rewards. Optional combat requires IPC.'
+        self.description = ('Collect daily, mail and Podcast rewards. Optional IPC combat uses this card’s team '
+                            'and each combat card’s Liberation setting.')
         self.default_config = {
             'Waveplate budget': 0, 'Material Selection': 'Shell Credit', 'Double claim': True,
             'Farm one daily Echo at Wanji': False, 'Close cloud game on completion': False,
@@ -32,9 +34,15 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
             'Waveplate budget': 'Current Waveplates only (0-480 per run).',
             'Farm one daily Echo at Wanji': 'Try once only if activity is below 100 and the Echo task shows 0/1.',
         }
+        add_team_settings(self)
+        self.config_description[ORDER_KEY] = ('Hiyuki, Lucilla, Suisui (1 → 3 → 2) or '
+                                              'Hiyuki, Verina, Suisui (1 → 2 → 3).')
 
     def settings(self):
-        settings = {key: self.config.get(key, default) for key, default in self.default_config.items()}
+        # Snapshot at execution, even for a scheduled run. Validate before filling missing slots.
+        current = dict(self.config)
+        team = farm_team(current)
+        settings = {**self.default_config, **current}
         budget = settings['Waveplate budget']
         flags = ('Double claim', 'Farm one daily Echo at Wanji', 'Close cloud game on completion')
         valid_budget = type(budget) is int and 0 <= budget <= 480
@@ -42,7 +50,7 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
             raise ValueError('Invalid daily routine settings')
         if settings['Material Selection'] not in TARGETS:
             raise ValueError('Invalid material selection')
-        return settings
+        return settings, team
 
     def collect_daily(self):
         self.info_set('Current step', 'Collect daily rewards')
@@ -84,7 +92,7 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
         self.info_set('Daily Echo progress', f'{value}/1' if value is not None else '?')
         return value == 0
 
-    def run_domain(self, settings):
+    def run_domain(self, settings, *, team):
         category, _ = TARGETS[settings['Material Selection']]
         budget = daily_budget(self.report['waveplates'], settings['Waveplate budget'], single_cost(category))
         if not budget:
@@ -92,7 +100,8 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
         self.info_set('Current step', 'Waveplate challenges')
         domain = self.get_task_by_class(AndroidDomainTask)
         try:
-            domain.run(settings={**settings, 'Waveplate budget': budget})
+            domain.run(settings={'Material Selection': settings['Material Selection'], 'Waveplate budget': budget,
+                                 'Double claim': settings['Double claim']}, team=team)
         finally:
             # Keep uncertain debits visible even when the receipt never arrived.
             result = domain.report or {}
@@ -105,11 +114,11 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
         if result['Waveplates used']:
             self.collect_daily()
 
-    def run_echo(self):
+    def run_echo(self, *, team):
         self.info_set('Current step', 'Farm Echo at Wanji')
         farm = self.get_task_by_class(AndroidFarmEchoTask)
         try:
-            farm.run(count=1)
+            farm.run(count=1, team=team)
         finally:
             result = farm.report or {}
             self.report['echo'] = result
@@ -126,15 +135,15 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
         self.info_set('Waveplates used', 0)
         self.info_set('Pending Waveplates', 0)
         try:
-            settings = self.settings()
+            settings, team = self.settings()
             if enemy_visible(self.verified_frame('world'), in_combat=True):
                 raise RuntimeError('Start in the open world outside combat')
             self.collect_daily()
             if self.report['needs_combat']:
-                self.run_domain(settings)
+                self.run_domain(settings, team=team)
             check_echo = self.report['needs_combat'] and settings['Farm one daily Echo at Wanji']
             if check_echo and self.needs_echo():
-                self.run_echo()
+                self.run_echo(team=team)
 
             self.info_set('Current step', 'Collect mail rewards')
             self.report.update(self.get_task_by_class(AndroidMailTask).run())
