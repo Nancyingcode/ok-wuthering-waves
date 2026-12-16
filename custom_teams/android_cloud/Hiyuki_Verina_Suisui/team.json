@@ -1,0 +1,15 @@
+{
+  "name": "Hiyuki_Verina_Suisui",
+  "description": "云安卓 · 绯雪起手，1 → 2 → 3，维里奈首轮只施放辅助技能，循环时追加三次普攻。",
+  "author": "Codex",
+  "version": "1.0.0",
+  "schema_version": 2,
+  "platform": "android",
+  "client": "cloud",
+  "team": [
+    "Hiyuki",
+    "Suisui",
+    "Verina"
+  ],
+  "api_version": 1
+}

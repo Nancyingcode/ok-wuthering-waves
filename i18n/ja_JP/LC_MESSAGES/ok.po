@@ -2550,3 +2550,21 @@ msgstr "常駐自動戦闘"
 
 msgid "Use the single encounter team and Liberation settings in the open world."
 msgstr "オープンワールドで単発自動戦闘のチームと共鳴解放の設定を使用します。"
+
+msgid "Cloud Android"
+msgstr "クラウド Android"
+
+msgid "Use cloud Android team code"
+msgstr "クラウド Android のチームコードを使う"
+
+msgid "Enable team code in Single encounter auto combat to practice or fight."
+msgstr "「単発自動戦闘」でチームコードを有効にすると練習や実戦ができます。"
+
+msgid "Select the matching platform before importing this team."
+msgstr "インポート前にチームに対応するプラットフォームを選択してください。"
+
+msgid "Only run trusted Python. It has full application access."
+msgstr "Python はアプリの全権限で動作します。信頼できるコードだけを実行してください。"
+
+msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
+msgstr "キャラコードからチームの信頼できるローカル Python を実行します。練習では共鳴解放を使いません。"

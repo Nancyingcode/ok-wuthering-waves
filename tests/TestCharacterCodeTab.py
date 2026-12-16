@@ -71,6 +71,54 @@ class TestCharacterCodeTab(unittest.TestCase):
         finally:
             tab.deleteLater()
 
+    def test_cloud_archive_requires_matching_filter_and_confirmed_import(self):
+        from pathlib import Path
+        from custom_teams.android_cloud.build import SOURCE, build
+        from src.char.CustomCharLoader import CloudTeam
+
+        archive = build(SOURCE / 'Hiyuki_Lucilla_Suisui', Path(self.temp_dir.name))
+        tab = CharacterCodeTab()
+        self.addCleanup(tab.deleteLater)
+        with patch('src.gui.CharacterCodeTab.MessageBox') as error:
+            self.assertFalse(tab._preview_and_import_archive(archive))
+            error.return_value.exec.assert_called_once()
+        tab.platform_combo.setCurrentIndex(1)
+        with patch.object(ImportTeamDialog, 'exec', return_value=False):
+            self.assertFalse(tab._preview_and_import_archive(archive))
+            self.assertEqual(tab.team_list.count(), 0)
+        with patch.object(ImportTeamDialog, 'exec', return_value=True), \
+                patch('src.gui.CharacterCodeTab.show_info_bar'):
+            self.assertTrue(tab._preview_and_import_archive(archive))
+        self.assertEqual(tab.current_team, CloudTeam(('Hiyuki', 'Lucilla', 'Suisui')))
+        self.assertIn('PACKAGE_ID', tab.editor.toPlainText())
+        self.assertEqual(tab.current_code_state, TEAM_CODE_MODE_IMPORT)
+
+    def test_platform_filter_preserves_pc_team_and_guards_cloud_edits(self):
+        from src.char.CustomCharLoader import CloudTeam
+
+        pc = ('Hiyuki', 'Lucilla', 'Suisui')
+        cloud = CloudTeam(pc)
+        create_custom_team(pc)
+        create_custom_team(cloud)
+        tab = CharacterCodeTab()
+        self.addCleanup(tab.deleteLater)
+        self.assertEqual(tab.current_team, pc)
+        tab.platform_combo.setCurrentIndex(1)
+        self.assertEqual(tab.current_team, cloud)
+        self.assertEqual(tab.team_list.count(), 1)
+        self.assertEqual(len(tab.characters), 4)
+        self.assertIn('src.combat.android_char', tab.editor.toPlainText())
+        self.assertTrue(tab.workshop_button.isHidden())
+        tab.editor.appendPlainText('# custom')
+        with patch.object(tab, '_confirm_discard_changes', return_value=False):
+            tab.platform_combo.setCurrentIndex(0)
+        self.assertEqual(tab.platform_combo.currentIndex(), 1)
+        self.assertEqual(tab.current_team, cloud)
+        with patch.object(tab, '_confirm_discard_changes', return_value=True):
+            tab.platform_combo.setCurrentIndex(0)
+        self.assertEqual(tab.current_team, pc)
+        self.assertFalse(tab.workshop_button.isHidden())
+
     def test_create_team_defaults_to_detected_team(self):
         tab = CharacterCodeTab()
         try:

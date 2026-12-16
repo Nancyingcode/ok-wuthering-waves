@@ -2535,3 +2535,21 @@ msgstr "Combate automático continuo"
 
 msgid "Use the single encounter team and Liberation settings in the open world."
 msgstr "Usa el equipo y la configuración de Liberación de resonancia del combate individual en el mundo abierto."
+
+msgid "Cloud Android"
+msgstr "Android en la nube"
+
+msgid "Use cloud Android team code"
+msgstr "Usar código de equipo de Android en la nube"
+
+msgid "Enable team code in Single encounter auto combat to practice or fight."
+msgstr "Activa el código de equipo en Combate automático individual para practicar o combatir."
+
+msgid "Select the matching platform before importing this team."
+msgstr "Selecciona la plataforma de este equipo antes de importarlo."
+
+msgid "Only run trusted Python. It has full application access."
+msgstr "Ejecuta solo Python de confianza. Tiene todos los permisos de la aplicación."
+
+msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
+msgstr "Ejecuta Python local de confianza del equipo desde Código de personaje. La práctica omite la Liberación."

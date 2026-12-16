@@ -48,7 +48,9 @@
 2. 「循环顺序」默认 `1 → 3 → 2`，也可选 `1 → 2 → 3`。每次从当前站场角色的下一位开始，绕一圈回到起始角色。例如 2 号位维里奈站场时，默认依次切到绯雪、穗穗、维里奈。
 3. 建议先在安全区开启「无敌人也演练一轮」核对配置，实战前关闭。任务根据候补头像确定切人位置。当前站场者的头像要到首次切人后才能核实，若这时发现错队，会停在新角色且不攻击。若开场处于变身锁定，先等待解除，超时停止。
 
-单场任务的队伍和顺序按实例独立保存。刷取与每日有各自的队伍设置，支持范围见下文。分期范围见 [P12 多角色与通用自动战斗](mumu-combat-p12.md)。
+单场任务的队伍和顺序按实例独立保存。「使用云安卓队伍代码」默认关闭。要试用自定义代码，先在「角色代码」切换到「云安卓」，新建对应三人队伍或导入可信 ZIP，核对三个文件后保存。可在 PC 上离线编辑。随后在单场卡片选择同一阵容并开启此项，先演练再实战。切回内置或关闭此项可恢复默认动作。详见[示例包及编写方式](../../custom_teams/android_cloud/README.md)。
+
+队伍代码由所有实例共享，开场固定本场版本。只在单场和演练生效。刷取与每日有各自的队伍设置，支持范围见下文。分期范围见 [P12 多角色与通用自动战斗](mumu-combat-p12.md)。
 
 云游戏重连后，若右侧显示三名角色并出现手柄提示，实战任务会在开场连续两次确认手柄布局、未见敌方血条时尝试切回触屏。任务通过右上角终端、右下角齿轮进入设置，点「退出控制器模式」，回到大世界复核跳跃键和两名候补队友。请先站在安全位置，避免在敌人攻击范围内切换。演练和「验证战斗操作」仍需手动按上述路径切换。
 
@@ -56,7 +58,7 @@
 - **战斗遮挡** 准备下一次动作时，如果触屏按钮或队友头像被遮住，任务暂停输入，与目标丢失共用约 5 秒的等待时间。确认站场角色未变、连续两帧看见敌人后再继续。水面反光时会交叉检查跳跃、冲刺和终端图标。近距离的条纹血条边缘模糊时，还要核对等级和下方独立白条。
 - **首领残血** 血条只剩几像素时，任务会同时检查橙色填充和血槽上下边框。开战后，即使填充已不可见，只要两条边框和左侧首领状态图标仍清晰，任务就会继续战斗。空血槽不会单独触发开战。
 - **使用共鸣解放** 默认开启，仅实战生效。共鸣技能和声骸之后检查共鸣能量、按钮亮度及冷却。能量未满或看不清时跳过。动画期间暂停输入，等原角色界面恢复、解放状态变化后再继续。绯雪根据提示重击，连段末尾再次检查解放，紫色二段使用长按。洛瑟菈变身时分段长按攻击，每段之间检查形态和敌人血条，形态结束后才切人。
-- **变奏统计** 实战中，协奏环已满且目标头像有白色描边，切人成功后才记为「变奏就绪切人次数」。新站场者协奏未满、两名候补的描边均已消失时，再计入「已确认变奏次数」。若新角色的协奏也已满，或画面不清晰，可能少计。任务仍按设置的顺序切人。
+- **变奏统计** 实战中，协奏环已满且目标头像有白色描边，切人成功后才记为「变奏就绪切人次数」。新站场者协奏未满、两名候补的描边均已消失时，再计入「已确认变奏次数」。若新角色的协奏也已满，或画面不清晰，可能少计。默认策略仍按设置的顺序切人。
 - **无敌人也演练一轮** 在卡片设置里打开此项后再点「开始」。即使附近没有敌人也会执行一轮，正常结束时回到起始角色。设置会保存，实战前请关闭。
 - **信标恢复** 默认关闭。连续确认红色低血量、站场角色生命值归零、候补血条耗尽或出现「失去意识」时停手。当前零血量识别按五位数生命上限验证，红条还在消退时，界面上的 `0/总血量` 优先按阵亡处理。开启后实战会尝试一次恢复。全队倒下时仅在专用结算页点「复苏」，随后从大世界打开地图，查找可见的中枢信标，确认标题和「快速旅行」后传送。落地复核队伍及血量后停止，不自动返回战场。找不到信标或页面不符时请手动接管。不会使用道具复活。
 
@@ -158,7 +160,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_energy.py tests/test_android_energy_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py tests/TestScheduleSupport.py tests/test_android_resident.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_energy.py tests/test_android_energy_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py tests/TestScheduleSupport.py tests/test_android_resident.py tests/TestCustomCharLoader.py tests/TestCharacterCodeTab.py tests/test_android_team_code.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。
