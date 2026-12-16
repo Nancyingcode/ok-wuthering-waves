@@ -6,11 +6,17 @@ import cv2
 import numpy as np
 from ok import Box
 
+from src.combat.AndroidRotation import STRATEGIES
 from src.combat.AndroidTeam import add_team_settings
 from src.combat.MuMuTouch import MuMuTouch
 from src.task.AndroidAutoCombatTask import (AndroidFarmCombatTask, CombatInputUnconfirmed, CombatStop, boss_visible,
-                                           enemy_visible)
+                                           enemy_visible, visible_hp)
+from src.task.AndroidCombatTask import TEAM_Y
 from src.task.AndroidDailyTask import AndroidDailyTask
+
+
+class PickupLayoutUnconfirmed(RuntimeError):
+    """Only a failed pre-tap observation allows an independent retreat."""
 
 
 class AndroidFarmEchoTask(AndroidFarmCombatTask):
@@ -18,6 +24,7 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
     # beyond the normal five-second target loss window.
     target_loss_seconds = 8
     combat_seconds = 120
+    _pickup_touch = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -127,27 +134,127 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
         return ('Boss reward appeared' in self.drops(frame) - self.previous_drops
                 and echo_direction(frame) is not None)
 
+    def check_pickup_touch(self):
+        touch = self._pickup_touch
+        if touch is None:
+            return
+        touch.check()
+        if touch.capture.nemu_impl.nemu_ipc is not touch.ipc:
+            raise RuntimeError('MuMu IPC connection changed')
+        if touch.active:
+            raise CombatStop('Unknown', 'Active contact during pickup or retreat')
+
+    def observe(self):
+        # A reconnect during capture invalidates the frame, including inside
+        # the shared map and Nexus confirmation sequence.
+        frame = super().observe()
+        self.check_pickup_touch()
+        return frame
+
+    def pickup_reserve(self, frame, y):
+        # Glare can affect translucent portrait edges. Require a unique face
+        # and support from the same full portrait at that spot.
+        # Inset the search box too, so a face cannot drift outside its row.
+        portraits = {}
+        faces = {}
+        for name in STRATEGIES:
+            key = 'team_' + name
+            portrait = self.find_one(key, frame=frame, box=Box(1125, y - 28, 80, 56), threshold=0.65)
+            if portrait:
+                portraits[name] = portrait
+            template = self.executor.feature_set.get_feature_by_name(frame, key).mat
+            face = self.find_one(key, frame=frame, template=template[11:33, 10:31],
+                                 box=Box(1135, y - 17, 60, 34), threshold=0.76)
+            if face:
+                faces[name] = face
+        if len(faces) != 1 or faces.keys() != portraits.keys():
+            return
+        name, = faces
+        face, portrait = faces[name], portraits[name]
+        if abs(face.x - portrait.x - 10) <= 1 and abs(face.y - portrait.y - 11) <= 1:
+            return name
+
+    def check_pickup_reserves(self, frame):
+        reserves = {self.pickup_reserve(frame, y) for y in TEAM_Y}
+        reserves.discard(None)
+        if not reserves.issubset(self.lineup.slots):
+            raise RuntimeError('The visible team does not match the selected characters.')
+        return len(reserves) == len(TEAM_Y)
+
+    def pickup_team(self, frame):
+        if self.team(frame, reject_mismatch=True):
+            return True
+        # A partial match can only authorize a stable Absorb prompt after
+        # victory. Never use it for movement, combat, or a receipt.
+        if self._pickup_touch is None or not self.absorb_button(frame):
+            return False
+        if not self.bright_control(frame, 'world_jump', threshold=0.75) or not self.wanji_marker(frame):
+            return False
+        if visible_hp(frame) < 45:
+            return False
+        if any(self.reserve_health(frame, y) != 'normal' for y in TEAM_Y):
+            return False
+        if not self.check_pickup_reserves(frame):
+            return False
+        if not self.new_reward_with_echo(frame):
+            raise CombatStop('Unknown', 'New pickup reward unconfirmed')
+        return True
+
+    def blocked_layout(self, frame):
+        # Timed domains can also match the open-world terminal and jump.
+        return (self.find_one('domain_clock', frame=frame, threshold=0.7)
+                or self.bright_control(frame, 'domain_exit', threshold=0.6)
+                or self.bright_control(frame, 'world_pad_menu'))
+
     def loot_frame(self, *, searching=False):
-        frame = self.combat_frame()
+        # A combat layout retry could silently bridge a covered second prompt.
+        frame = self.guarded_frame()
+        if frame is None or self.blocked_layout(frame):
+            raise CombatStop('Unknown', 'Invalid pickup screen')
+        if not self.touch_hud(frame):
+            raise PickupLayoutUnconfirmed('Expected the default combat touch layout')
         if not enemy_visible(frame, in_combat=True):
+            if self.previous_drops:
+                raise CombatStop('Unknown', 'Pre-existing drop during pickup')
+            if not self.pickup_team(frame):
+                raise PickupLayoutUnconfirmed('Cannot confirm pickup reserves or HP')
             return frame
 
         # A gold reflection below the shell's red edge can mimic the white stagger gauge.
         # Only search may pause for a fresh frame. Never bridge two absorb prompts across a threat.
-        can_recheck = (searching and self.boss_fight and not boss_visible(frame, in_combat=True)
+        can_recheck = (searching and self.boss_fight and self.ready(frame) and not boss_visible(frame, in_combat=True)
                        and not enemy_visible(frame) and self.new_reward_with_echo(frame))
         if can_recheck and not enemy_visible(without_echo_glare(frame), in_combat=True):
             self.sleep(0.2)
             check = self.guarded_frame()
-            if self.ready(check) and not enemy_visible(check, in_combat=True) and self.new_reward_with_echo(check):
+            if (self.ready(check) and not self.blocked_layout(check)
+                    and not enemy_visible(check, in_combat=True) and self.new_reward_with_echo(check)):
                 return check
         raise CombatStop('Unknown', 'Enemy returned during pickup')
 
     def collect(self, touch):
         self.sleep(1.5)
+        try:
+            button = self.search_echo(touch)
+        except PickupLayoutUnconfirmed:
+            # Keep click and receipt outside this handler. After a possible
+            # tap, even a layout failure must leave the scene untouched.
+            if self._pickup_touch is not None:
+                try:
+                    self.return_to_nexus()
+                except Exception as error:
+                    self.info_set('Retreat', f'Unconfirmed: {error}')
+            raise
+        if not button:
+            return False
+        self.click_box(button, after_sleep=0.25)
+        return self.confirm_absorption()
+
+    def search_echo(self, touch):
         previous = None
         stalled = 0
         for _ in range(14):
+            started = monotonic()
             frame = self.loot_frame(searching=True)
             button = self.absorb_button(frame)
             if button:
@@ -156,8 +263,11 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
                 if not current or abs(current.y - button.y) > 5 or abs(current.x - button.x) > 5:
                     previous = None
                     continue
-                self.click_box(current, after_sleep=0.25)
-                return self.confirm_absorption()
+                self.verify_target()
+                self.check_pickup_touch()
+                if monotonic() - started > 1.5:
+                    raise CombatStop('Unknown', 'Absorb prompt expired')
+                return current
             stalled = stalled + 1 if previous is not None and scene_unchanged(previous, frame) else 0
             if stalled >= 2:
                 raise CombatStop('Unknown', 'Movement blocked')
@@ -169,7 +279,6 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
                 self.turn(touch, 85 if x > 640 else -85)
             else:
                 self.move(touch, (x - 640) / 6, -70, 0.38)
-        return False
 
     def confirm_absorption(self):
         for _ in range(15):
@@ -183,6 +292,7 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
 
     def encounter(self, touch):
         self.reset_encounter()
+        self.info.pop('Retreat', None)
         self.travel()
         self.approach(touch)
         try:
@@ -195,10 +305,19 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
         else:
             raise CombatStop(outcome, reason)
         self.info_add('Boss defeats')
-        if self.collect(touch):
-            self.info_add('Echoes absorbed')
-        else:
-            self.info_add('No Echo found')
+
+    def finish_pickup(self, touch):
+        # Only this victory grants pickup and independent retreat. Farm totals
+        # can include an earlier defeat and cannot authorize the next trip.
+        self._pickup_touch = touch
+        try:
+            if self.collect(touch):
+                self.info_add('Echoes absorbed')
+            else:
+                self.info_add('No Echo found')
+            self.return_to_nexus()
+        finally:
+            self._pickup_touch = None
 
     def farm(self, touch, count):
         while self.info['Boss defeats'] < count:
@@ -218,18 +337,48 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
                 if low_hp or self.info['Failed attempts'] >= 2:
                     raise
             else:
-                # The next spawn can attack an unattended team even after
-                # the last requested pickup.
-                self.return_to_nexus()
+                # Even a low-HP interruption after the tap must preserve the
+                # receipt screen. Keep the whole pickup outside combat retries.
+                self.finish_pickup(touch)
+
+    def wanji_marker(self, frame):
+        # The player arrow moves onto the centre of the Wanji diamond after
+        # approach. Check its outline and an unobscured corner at the same spot.
+        icon = self.executor.feature_set.get_feature_by_name(frame, 'wanji_minimap').mat[:, :38]
+        marker = self.find_one('wanji_minimap', frame=frame, template=icon,
+                               box=Box(70, 34, 116, 116), threshold=0.6)
+        if not marker:
+            return False
+        for x, y, w, h in ((2, 2, 20, 20), (3, 20, 35, 20)):
+            area = Box(marker.x + x, marker.y + y, w, h)
+            if self.find_one('wanji_minimap', frame=frame, template=icon[y:y + h, x:x + w], box=area, threshold=0.76):
+                return True
+        return False
+
+    def retreat_ready(self, frame):
+        if self._pickup_touch is None:
+            return self.ready(frame)
+        if frame is None or self.blocked_layout(frame):
+            raise CombatStop('Unknown', 'Cannot confirm retreat')
+        # Keep the usual route when effects cover the minimap. ready() also
+        # rejects a known wrong team before considering independent evidence.
+        if self.ready(frame):
+            return True
+        if not self.touch_hud(frame) or self.page(frame) != 'world' or not self.wanji_marker(frame):
+            return False
+        self.check_pickup_reserves(frame)
+        return True
 
     def return_to_nexus(self):
         # Never enter the revive flow or tap a reserve from the farm loop.
         for _ in range(12):
             frame = self.observe()
-            # A nearby Echo can wash out the terminal icon. The combat HUD
-            # still requires two controls and both reserve portraits.
-            if self.ready(frame) and self.bright_control(frame, 'world_jump', threshold=0.75):
+            if self.retreat_ready(frame) and self.bright_control(frame, 'world_jump', threshold=0.75):
+                if self._pickup_touch is not None:
+                    self.verify_target()
+                    self.check_pickup_touch()
                 self.travel_to_nexus()
+                self.info_set('Retreat', 'Returned to Resonance Nexus')
                 return
             self.sleep(0.25)
         raise CombatStop('Unknown', 'Cannot confirm retreat')
