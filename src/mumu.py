@@ -15,11 +15,18 @@ from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
 from src.task.AndroidDailyTask import AndroidDailyClaimTask, AndroidDailyTask
 from src.task.AndroidDomainTask import AndroidDomainTask
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask
+from src.task.AndroidResidentCombatTask import AndroidResidentCombatTask
 from src.task.AndroidRewardTask import AndroidMailTask, AndroidRadioTask
 
 ANDROID_TASKS = (AndroidDailyTask, AndroidDailyClaimTask, AndroidMailTask, AndroidRadioTask,
                  AndroidCombatTask, AndroidAutoCombatTask, AndroidFarmEchoTask, AndroidDomainTask,
                  AndroidDailyRoutineTask)
+
+
+def android_config():
+    config = daily_config(tasks=ANDROID_TASKS)
+    config['trigger_tasks'] = [[AndroidResidentCombatTask.__module__, AndroidResidentCombatTask.__name__]]
+    return config
 
 
 def daily_config(client='cloud', *, tasks=(AndroidDailyTask,)):

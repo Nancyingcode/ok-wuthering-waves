@@ -2529,3 +2529,9 @@ msgstr "Hiyuki, Lucilla y Suisui (1 → 3 → 2) o Hiyuki, Verina y Suisui (1 �
 
 msgid "Unsupported farming team or rotation order."
 msgstr "Equipo u orden de rotación no compatible con el farmeo."
+
+msgid "Resident auto combat"
+msgstr "Combate automático continuo"
+
+msgid "Use the single encounter team and Liberation settings in the open world."
+msgstr "Usa el equipo y la configuración de Liberación de resonancia del combate individual en el mundo abierto."

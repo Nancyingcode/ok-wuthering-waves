@@ -13,8 +13,9 @@ from ok.core.events import communicate
 from ok.device.DeviceManager import DeviceManager
 from ok.feature.FeatureSet import FeatureSet
 from ok.ui.qt.widget.Card import Card
-from src.mumu import ANDROID_TASKS, MuMuDeviceManager, daily_config, installed_manager
+from src.mumu import MuMuDeviceManager, android_config, installed_manager
 from src.task.AndroidDailyRoutineTask import AndroidDailyRoutineTask
+from src.task.AndroidResidentCombatTask import AndroidResidentCombatTask, android_busy
 
 
 @dataclass
@@ -85,6 +86,13 @@ class PlatformSwitch(QWidget):
         # The Windows scheduler relaunches in PC mode. Bind this one-shot
         # appointment to the live MuMu session instead of a numeric task index.
         self.schedule = CheckBox(og.app.tr('Schedule daily routine once'))
+        self.resident = CheckBox(og.app.tr('Resident auto combat'))
+        self.resident.hide()
+        self.resident.toggled.connect(self.toggle_resident)
+        communicate.task.connect(self.sync_resident)
+        communicate.executor_paused.connect(self.pause_resident)
+        self.destroyed.connect(lambda: communicate.task.disconnect(self.sync_resident))
+        self.destroyed.connect(lambda: communicate.executor_paused.disconnect(self.pause_resident))
         self.start_at = QDateTimeEdit()
         self.start_at.setDisplayFormat('yyyy-MM-dd HH:mm')
         self.schedule.hide()
@@ -92,6 +100,7 @@ class PlatformSwitch(QWidget):
         schedule_row = QHBoxLayout()
         schedule_row.addWidget(self.schedule)
         schedule_row.addWidget(self.start_at)
+        schedule_row.addWidget(self.resident)
         schedule_row.addStretch()
         layout.addLayout(schedule_row)
         self.timer = QTimer(self)
@@ -103,6 +112,30 @@ class PlatformSwitch(QWidget):
         self.mode.currentIndexChanged.connect(self.switch)
         self.connected.connect(self.finish_connection)
         og.app.app.aboutToQuit.connect(self.close_inactive_pc)
+
+    def toggle_resident(self, enabled):
+        if self.pc is None:
+            return
+        task = og.executor.get_task_by_class(AndroidResidentCombatTask)
+        if enabled:
+            # A rapid off/on must not revive a gesture still unwinding on
+            # the executor thread. Wait for the old dispatch to finish.
+            if task.running and not task.enabled:
+                self.sync_resident(task)
+                return
+            task.enable()
+        else:
+            task.disable()
+
+    def sync_resident(self, task):
+        if self.pc is not None and isinstance(task, AndroidResidentCombatTask) and task in og.executor.trigger_tasks:
+            with QSignalBlocker(self.resident):
+                self.resident.setChecked(task.enabled)
+
+    def pause_resident(self, paused):
+        # Unwind the trigger even when the executor is waiting inside sleep().
+        if paused:
+            self.resident.setChecked(False)
 
     def toggle_schedule(self, enabled):
         if enabled and self.start_at.dateTime() <= QDateTime.currentDateTime():
@@ -122,12 +155,13 @@ class PlatformSwitch(QWidget):
             return
         self.schedule.setChecked(False)
         missed = due.secsTo(now) >= 60
-        if self.pc is None or self.tasks_busy() or missed:
-            InfoBar.warning('', og.app.tr('Daily routine skipped. Busy or scheduled time missed.'), parent=self.main)
-            return
-        task = og.executor.get_task_by_class(AndroidDailyRoutineTask)
-        if task is not None:
-            og.app.start_controller.start(task)
+        with og.executor.lock:
+            if self.pc is not None and not missed and not self.tasks_busy():
+                task = og.executor.get_task_by_class(AndroidDailyRoutineTask)
+                if task is not None:
+                    og.app.start_controller.start(task)
+                return
+        InfoBar.warning('', og.app.tr('Daily routine skipped. Busy or scheduled time missed.'), parent=self.main)
 
     def choose_manager(self):
         path, _ = QFileDialog.getOpenFileName(self, 'MuMuManager.exe', self.settings['manager'],
@@ -138,17 +172,13 @@ class PlatformSwitch(QWidget):
 
     @staticmethod
     def tasks_busy():
-        executor = og.executor
-        job = executor.current_job
-        return (og.app.start_controller.starting or executor.current_task is not None
-                or any(task.enabled for task in executor.onetime_tasks) or executor.exclusive_owner is not None
-                or (job is not None and not job.future.done()))
+        return android_busy(og.executor, og.app.start_controller)
 
     def check_idle(self):
         handler = og.device_manager.handler
         capture_busy = (not og.executor.paused or handler.executing is not None
                         or handler.task_queue or not self.main.start_tab.start_card.capture_button.isEnabled())
-        if capture_busy or self.tasks_busy():
+        if capture_busy or og.executor.current_task is not None or self.tasks_busy():
             raise RuntimeError(og.app.tr('Stop tasks and pause capture before switching platforms.'))
 
     def sync_mode(self):
@@ -203,15 +233,17 @@ class PlatformSwitch(QWidget):
 
     def activate_android(self, manager):
         pc = Platform.current()
-        config = daily_config(tasks=ANDROID_TASKS)
+        config = android_config()
         features = FeatureSet(og.executor.debug, None, 0.002, 0.002, **config['template_matching'])
         android = Platform(manager, features, [], [])
         try:
             # Task initialization reads the active manager's per-instance settings.
             android.activate()
             android.tasks.extend(og.task_manager.init_tasks(config['onetime_tasks']))
-            for task in android.tasks:
+            android.triggers.extend(og.task_manager.init_tasks(config['trigger_tasks']))
+            for task in android.tasks + android.triggers:
                 task.post_init()
+            self.resident.setToolTip(og.app.tr(android.triggers[0].description))
             self.pc = pc
             self.refresh()
         except Exception:
@@ -230,6 +262,8 @@ class PlatformSwitch(QWidget):
     def refresh(self):
         is_pc = self.pc is None
         self.schedule.setChecked(False)
+        self.resident.setChecked(False)
+        self.resident.setVisible(not is_pc)
         self.schedule.setVisible(not is_pc)
         self.start_at.setVisible(not is_pc)
         if not is_pc:
@@ -255,5 +289,6 @@ class PlatformSwitch(QWidget):
                 self.main.navigationInterface.widget(page.objectName()).setVisible(is_pc)
 
     def close_inactive_pc(self):
+        self.resident.setChecked(False)
         if self.pc is not None:
             self.pc.close()

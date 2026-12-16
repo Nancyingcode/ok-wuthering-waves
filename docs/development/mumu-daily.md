@@ -8,7 +8,7 @@
 
 1. 在「截图方式」页填写「MuMu 实例编号」（初始为 3）。程序默认从注册表查找 MuMuPlayer，也可点击文件夹按钮选择 `MuMuManager.exe`。
 2. 将「运行平台」从「PC」切换到「Android · MuMu」。连接成功后核对设备名称和编号，连接失败时保留 PC。切换本身不会启动游戏、领奖或战斗。
-3. 打开原「任务」页，在对应卡片上点击「开始」。安卓模式仅显示九项任务，PC 触发器和专属页面暂时隐藏。
+3. 打开原「任务」页，在对应卡片上点击「开始」。安卓模式保留九项一次性任务，常驻自动战斗的开关在「截图方式」页。PC 触发器和专属页面暂时隐藏。
 4. 需要切回 PC 时，先停止执行中和排队的任务，在「截图方式」页暂停运行，再将「运行平台」选回「PC」。更换实例或实例重启后，也请先切回 PC 再重新连接。
 
 - **查询每日进度** 读取活跃度、波片消耗、任务积分和各档宝箱状态，保留可领取奖励。
@@ -31,6 +31,14 @@
 3. 切换至第一名候补队友，比较两张头像的位置，再切回原角色并复核。信息表逐项显示通过的操作。
 
 测试会改变角色位置并使用技能，不会自动走回起点。停止时会释放按住的触点。若在切人后停止或界面变化导致头像无法确认，需手动检查当前角色。无法确认按键反馈时不重试，不回退到 ADB 模拟双指。此任务不包含自动战斗或副本流程。
+
+## 常驻自动战斗
+
+每次连接默认关闭。在第六张「单场自动战斗」卡片设好编队、循环顺序和共鸣解放。使用 MuMu IPC，在「截图方式」页勾选「常驻自动战斗」，若处于暂停状态，点击「开始」。暂停会取消勾选。切回 PC 前先暂停并等当前操作结束。
+
+常驻只观察当前实例的云鸣潮。请自行切回默认触屏布局并接近目标。只有在大世界能确认队伍健康、连续两帧可以接战时，才按单场规则战斗。常驻不执行演练、进设置、寻敌、信标恢复、领奖或吸收。击败后需在清晰的大世界画面连续两帧看不到旧目标，才会等待下一场。超时、错队、低血量、阵亡、失焦、断线或结果不明时会停用并提示原因，请检查现场后再开启。
+
+一次性任务启动中、排队或运行时，常驻不会接管。仅在采样时到点的每日预约可以启动。已接管战斗时到点的预约跳过，不排队、不补跑。
 
 ## 单场自动战斗
 
@@ -150,7 +158,7 @@ $manager = 'E:/game/MuMuPlayer/nx_main/MuMuManager.exe'
 ## 回归
 
 ```powershell
-.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_energy.py tests/test_android_energy_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py
+.\.venv\Scripts\python.exe run_test.py tests/test_android_daily.py tests/test_android_daily_routine.py tests/test_android_domain.py tests/test_android_combat.py tests/test_android_rotation.py tests/test_android_team.py tests/test_android_second_team.py tests/test_android_energy.py tests/test_android_energy_combat.py tests/test_android_farm_echo.py tests/test_mumu_probe.py tests/test_platform_switch.py tests/TestMouseResetImport.py tests/TestScheduleSupport.py tests/test_android_resident.py
 ```
 
 原图和 COCO 标注在 `ok_templates/android/`，用 ok-script 的 `generate_templates` 导出到 `assets/android/templates/`。额外回放样本在 `tests/images/android/`。调试前可用 `scripts.mumu_probe` 单独检查连接。原始诊断截图和 MCP 日志位于 `logs/mumu/`，可能包含账号信息，请勿直接分享。
