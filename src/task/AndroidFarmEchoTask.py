@@ -20,11 +20,12 @@ class PickupLayoutUnconfirmed(RuntimeError):
 
 
 class AndroidFarmEchoTask(AndroidFarmCombatTask):
+    _pickup_touch = None
+
     # The Wanji death effect can cover the jump control and drop marker
     # beyond the normal five-second target loss window.
     target_loss_seconds = 8
     combat_seconds = 120
-    _pickup_touch = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
