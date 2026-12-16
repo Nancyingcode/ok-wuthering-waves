@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidAutoCombatTask import ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop
+from src.task.AndroidAutoCombatTask import ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop, enemy_visible
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask, echo_direction
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
@@ -79,6 +79,77 @@ class TestAndroidFarmEcho(AndroidCombatCase):
             self.task.collect(Mock())
         self.task.click_box.assert_not_called()
         self.down.assert_not_called()
+
+    def pickup_frames(self):
+        clear = self.world.copy()
+        clear[535:600, 625:690] = screenshot('combat_lower_drop.png')
+        facets = screenshot('combat_echo2.png')
+        h, w = facets.shape[:2]
+        clear[251:251 + h, 444:444 + w] = facets
+        glare = clear.copy()
+        # The red edge of the shell and a gold reflection below it mimic a short HP bar and stagger gauge.
+        glare[384:445, 800:1000] = 24
+        glare[396:405, 900:913] = 215
+        glare[418:426, 828:854] = (82, 97, 181)
+        glare[428:431, 828:934] = (175, 220, 250)
+        self.assertFalse(enemy_visible(glare))
+        self.assertTrue(enemy_visible(glare, in_combat=True))
+        prompt = clear.copy()
+        prompt[275:342, 810:940] = screenshot('combat_result.png')[275:342, 810:940]
+        return glare, clear, prompt
+
+    def test_pickup_rechecks_gold_glare_before_moving_or_absorbing(self):
+        t = self.setup_farm(mock_collect=False)
+        glare, clear, prompt = self.pickup_frames()
+        t.next_frame.side_effect = [glare, clear, prompt, prompt]
+        t.move = Mock(side_effect=lambda *args: self.assertEqual(t.next_frame.call_count, 2))
+        t.turn = Mock()
+        t.click_box.side_effect = lambda *args, **kwargs: self.assertEqual(t.next_frame.call_count, 4)
+        t.confirm_absorption = Mock(return_value=True)
+        report = t.run()
+        self.assertEqual(report['Echoes absorbed'], 1)
+        t.move.assert_called_once()
+        t.turn.assert_not_called()
+        t.click_box.assert_called_once()
+        self.assertEqual(t.click_box.call_args.args[0].name, 'absorb')
+        self.down.assert_not_called()
+
+    def test_pickup_stops_on_uncertain_glare_or_returning_enemy(self):
+        glare, clear, prompt = self.pickup_frames()
+        no_reward = clear.copy()
+        no_reward[535:600, 625:690] = self.world[535:600, 625:690]
+        no_echo = self.world.copy()
+        no_echo[535:600, 625:690] = clear[535:600, 625:690]
+        enemy = glare.copy()
+        bar = screenshot('combat_offset_label.png')
+        h, w = bar.shape[:2]
+        enemy[158:158 + h, 525:525 + w] = bar
+        self.assertFalse(enemy_visible(enemy))
+        old = {'Boss reward appeared'}
+        for reason, frames, previous in (
+                ('old reward', [glare], old),
+                ('persistent', [glare, glare], set()),
+                ('missing reward', [glare, no_reward], set()),
+                ('missing echo', [glare, no_echo], set()),
+                ('missing HUD', [glare, None], set()),
+                ('boss', [glare, self.boss_frame()], set()),
+                ('short enemy bar', [enemy], set()),
+                ('enemy on recheck', [glare, enemy], set()),
+                ('prompt interrupted', [prompt, glare], set())):
+            with self.subTest(reason=reason):
+                t = self.task
+                t.boss_fight = True
+                t.previous_drops = previous
+                t.next_frame = Mock(side_effect=frames)
+                t.move = Mock()
+                t.turn = Mock()
+                with self.assertRaisesRegex(CombatStop, 'Enemy returned during pickup'):
+                    t.collect(Mock())
+                self.assertEqual(t.next_frame.call_count, len(frames))
+                t.move.assert_not_called()
+                t.turn.assert_not_called()
+                t.click_box.assert_not_called()
+                self.down.assert_not_called()
 
     def test_invalid_count_never_operates_device(self):
         for value in (0, 21, True, '3'):
