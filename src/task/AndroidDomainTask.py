@@ -315,7 +315,13 @@ class AndroidDomainTask(AndroidFarmCombatTask):
         if not self.label(frame, (818, 430, 110, 42), '双倍领取'):
             return
         single = read_number(self.labels(frame, (350, 431, 49, 43)), r'([0-9]{2})')
-        double = read_number(self.labels(frame, (756, 432, 50, 40)), r'([0-9]{2,3})')
+        double_boxes = self.labels(frame, (756, 432, 50, 40))
+        # Extra padding can recover a missed price, but must never override a conflicting reading.
+        if not double_boxes:
+            double_boxes = self.labels(frame, (749, 428, 64, 47))
+        if len(double_boxes) != 1:
+            return
+        double = read_number(double_boxes, r'([1-9][0-9]{1,2})')
         if single == self.once and double == 2 * self.once:
             return self.read_counters(frame, 64)
 
