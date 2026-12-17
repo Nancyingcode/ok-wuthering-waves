@@ -3,9 +3,12 @@ from itertools import count
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 from src.combat.AndroidTeam import ORDER_KEY, TEAM_SLOTS, AndroidTeam, configured_team
 from src.combat.MuMuTouch import MuMuTouch
-from src.task.AndroidAutoCombatTask import ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop, enemy_visible
+from src.task.AndroidAutoCombatTask import (ECHO, AndroidAutoCombatTask, CombatInputUnconfirmed, CombatStop,
+                                            echo_highlights, enemy_visible)
 from src.task.AndroidFarmEchoTask import AndroidFarmEchoTask, PickupLayoutUnconfirmed, echo_direction
 from tests.test_android_combat import AndroidCombatCase
 from tests.test_android_daily import screenshot
@@ -73,6 +76,296 @@ class TestAndroidFarmEcho(AndroidCombatCase):
         h, w = bar.shape[:2]
         frame[35:35 + h, 442:442 + w] = bar
         return frame
+
+    def victory_task(self):
+        t = self.task
+        t.reset_encounter()
+        t.logger = Mock()
+        t.boss_fight = True
+        t.engaged_at = 1
+        return t
+
+    def loss_trace(self, frames):
+        t = self.task
+        t.next_frame = Mock(side_effect=frames)
+        # End the window after the specified observations, without letting
+        # the clock silently supply extra copies of a potential winning frame.
+        with patch('src.task.AndroidAutoCombatTask.monotonic', return_value=0) as clock:
+            def advance(seconds):
+                clock.return_value = 8 if t.next_frame.call_count == len(frames) else clock.return_value + seconds
+
+            t.sleep = Mock(side_effect=advance)
+            with self.assertRaisesRegex(CombatStop, 'Target lost without victory evidence') as stop:
+                t.action_frame('hiyuki', 120, False)
+        self.assertEqual(stop.exception.outcome, 'Disengaged')
+        self.assertEqual(t.next_frame.call_count, len(frames))
+        t.logger.warning.assert_called_once()
+        message, = t.logger.warning.call_args.args
+        self.assertTrue(message.startswith('Wanji victory evidence '))
+        return json.loads(message.removeprefix('Wanji victory evidence '))
+
+    def overlay(self, base, name, x, y):
+        frame = base.copy()
+        crop = screenshot('combat_' + name + '.png')
+        h, w = crop.shape[:2]
+        frame[y:y + h, x:x + w] = crop
+        return frame
+
+    @patch.object(MuMuTouch, 'hold', return_value=None)
+    def test_wanji_liberation_observations_never_arm_missing_baseline(self, hold):
+        t = self.victory_task()
+        t.last_frame = self.boss_frame()
+        low = self.overlay(self.overlay(self.world, 'boss_sliver', 442, 35), 'objective', 30, 299)
+        t.next_frame.side_effect = [None, low, self.world]
+        with patch('src.task.AndroidAutoCombatTask.monotonic', return_value=0):
+            t.cast_liberation(MuMuTouch(self.executor), 'hiyuki', 120, finisher=False)
+        self.assertIsNone(t.last_boss_highlights)
+        self.assertIsNone(t.liberation_highlights)
+        self.assertEqual(t.next_frame.call_count, 3)
+        _, _, prompt = self.pickup_frames()
+        prompt[535:600, 625:690] = self.world[535:600, 625:690]
+        trace = self.loss_trace([prompt] * 3)
+        before, missing, late, after, confirmed, window, *lost = trace['events']
+        self.assertEqual(trace['last_cast'], before)
+        self.assertEqual(before['event'], 'liberation_before')
+        self.assertTrue(before['boss'])
+        self.assertFalse(missing['ready'])
+        self.assertTrue(late['boss'])
+        self.assertGreater(late['objective'], 450)
+        self.assertLess(late['hp_red_fraction'], 0.2)
+        self.assertFalse(after['boss'])
+        self.assertEqual(confirmed['event'], 'liberation_confirmed')
+        self.assertEqual(window['budget_ms'], 8000)
+        self.assertTrue(all(e['baseline'] is None for e in trace['events']))
+        self.assertTrue(all(e['absorb'] and e['marker'] == 'absent' and e['triple'] is None for e in lost))
+        self.assertGreater(lost[-1]['raw3'], 1150)
+        self.down.assert_called_once()
+        self.up.assert_called_once()
+        t.click_box.assert_not_called()
+
+    def test_wanji_baseline_replacement_and_clear_are_attempt_local(self):
+        t = self.victory_task()
+        low = self.overlay(self.overlay(self.world, 'boss_sliver', 442, 35), 'objective', 30, 299)
+        old = self.overlay(low, 'echo2', 444, 251)
+        t.next_frame.side_effect = [low, old, self.boss_frame()]
+        for _ in range(3):
+            self.assertIsNotNone(t.action_frame('hiyuki', float('inf'), False))
+        self.assertIsNone(t.last_boss_highlights)
+        trace = self.loss_trace([self.world])
+        first, replaced, cleared = [e for e in trace['events'] if e['event'] == 'target']
+        self.assertEqual([e['change'] for e in (first, replaced, cleared)], ['set', 'replace', 'clear'])
+        self.assertFalse(first['had_baseline'])
+        self.assertGreater(replaced['baseline'], first['baseline'])
+        self.assertTrue(cleared['had_baseline'])
+        self.assertIsNone(cleared['baseline'])
+        self.assertEqual(trace['last_change'], cleared)
+        self.assertEqual(cleared['window'], 3)
+        self.victory_task()
+        trace = self.loss_trace([self.world])
+        self.assertIsNone(trace['last_change'])
+        self.assertEqual([e['event'] for e in trace['events']], ['window', 'lost'])
+        self.down.assert_not_called()
+
+    def test_wanji_raw_overlap_never_bridges_old_pixels_or_interrupted_evidence(self):
+        t = self.victory_task()
+        echo = self.overlay(self.world, 'echo2', 444, 251)
+        tracked = self.overlay(self.overlay(echo, 'boss_sliver', 442, 35), 'objective', 30, 299)
+        t.next_frame.return_value = tracked
+        t.action_frame('hiyuki', float('inf'), False)
+        objective = self.overlay(echo, 'objective', 30, 299)
+        trace = self.loss_trace([echo, echo, echo, objective, echo, None, echo])
+        lost = [e for e in trace['events'] if e['event'] == 'lost']
+        self.assertGreater(lost[2]['raw3'], 1150)
+        self.assertEqual(lost[2]['triple'], 0)
+        self.assertFalse(lost[3]['cleared'])
+        self.assertIsNone(lost[4]['triple'])
+        self.assertIsNone(lost[5]['raw3'])
+        self.assertIsNone(lost[5]['triple'])
+        self.down.assert_not_called()
+
+    def test_wanji_marker_trace_preserves_source_and_consecutive_frames(self):
+        t = self.victory_task()
+        _, marker, _ = self.pickup_frames()
+        covered = self.overlay(self.world, 'covered_reward', 816, 260)
+        t.previous_drops = {'Boss reward appeared'}
+        trace = self.loss_trace([marker, covered])
+        self.assertEqual(trace['previous_drops'], ['Boss reward appeared'])
+        direct, restored = trace['events'][-2:]
+        self.assertEqual((direct['marker'], restored['marker']), ('direct', 'restored'))
+        for hit in (direct, restored):
+            self.assertGreaterEqual(hit['marker_score'], 0.76)
+        self.assertFalse(direct['new_drop'] or restored['new_drop'])
+        self.victory_task()
+        enemy = self.overlay(self.world, 'distant_track', 718, 233)
+        trace = self.loss_trace([marker, enemy, covered])
+        self.assertEqual([e['event'] for e in trace['events']], ['window', 'lost', 'target', 'lost'])
+        self.assertFalse(trace['events'][2]['boss'])
+        self.victory_task()
+        t.next_frame = Mock(side_effect=[marker, covered])
+        t.logger.info.side_effect = OSError('log unavailable')
+        with self.assertRaisesRegex(CombatStop, 'Boss reward appeared') as stop:
+            t.action_frame('hiyuki', float('inf'), False)
+        self.assertEqual(stop.exception.outcome, 'Victory')
+        t.logger.warning.assert_not_called()
+        self.down.assert_not_called()
+
+    def test_wanji_ultra_reward_pair_after_liberation(self):
+        # Two different cloud frames at the left arrow, not the preceding
+        # liberation samples. Neither frame has a low-HP baseline.
+        frames = [self.overlay(self.world, f'wanji_ultra_{i}', 216, 314) for i in (1, 2)]
+        t = self.victory_task()
+        self.assertFalse(np.array_equal(*frames))
+        self.loss_trace(frames[:1])
+        t.logger.info.assert_not_called()
+
+        self.victory_task()
+        t.previous_drops, _ = t.combat_drops(frames[0])
+        trace = self.loss_trace(frames)
+        self.assertEqual(trace['previous_drops'], ['Boss reward appeared'])
+        self.assertFalse(any(e.get('new_drop') for e in trace['events']))
+        t.logger.info.assert_not_called()
+
+        self.victory_task()
+        t.next_frame = Mock(side_effect=frames)
+        with self.assertRaisesRegex(CombatStop, 'Boss reward appeared') as stop:
+            t.action_frame('hiyuki', float('inf'), False)
+        self.assertEqual(stop.exception.outcome, 'Victory')
+        self.assertEqual(t.next_frame.call_count, 2)
+        self.assertIsNone(t.last_boss_highlights)
+        t.logger.info.assert_called_once()
+        message, = t.logger.info.call_args.args
+        pair = json.loads(message.removeprefix('Wanji reward confirmed '))['frames']
+        self.assertEqual(len(pair), 2)
+        for hit, expected in zip(pair, (0.8792, 0.8696)):
+            self.assertEqual(hit['marker'], 'direct')
+            self.assertEqual((hit['marker_x'], hit['marker_y']), (240, 325))
+            self.assertAlmostEqual(hit['marker_score'], expected, delta=0.001)
+        self.down.assert_not_called()
+        t.click_box.assert_not_called()
+
+    def tinted_reward(self, x=385):
+        # Keep the real chest and tint just the rim to reproduce a colour
+        # miss without storing a player's full cloud screenshot.
+        frame = self.world.copy()
+        chest = screenshot('combat_lower_drop.png')[18:43, 19:44]
+        patch = frame[262:287, x:x + 25]
+        patch[:] = chest * 0.2 + np.array([255, 140, 80]) * 0.8
+        patch[2:-2, 2:-2] = chest[2:-2, 2:-2]
+        return frame
+
+    def test_wanji_local_marker_needs_both_matches_and_cannot_authorize_pickup(self):
+        t = self.victory_task()
+        frame = self.tinted_reward()
+        self.assertFalse(t.drops(frame))
+        generic = AndroidAutoCombatTask(self.executor, None)
+        generic.boss_fight = True
+        self.assertEqual(generic.combat_drops(frame), (set(), None))
+        with patch('src.task.AndroidFarmEchoTask.echo_direction', return_value=(0, 1)):
+            self.assertFalse(t.new_reward_with_echo(frame))
+        observed = {}
+        self.assertEqual(t.combat_drops(frame, observation=observed), ({'Boss reward appeared'}, (385, 262)))
+        self.assertEqual(observed['marker'], 'local')
+        self.assertGreaterEqual(observed['gray_score'], 0.76)
+        self.assertGreaterEqual(observed['core_score'], 0.78)
+
+        # Intact core with no rim, then a convincing grayscale icon with
+        # displaced colour detail. Neither may establish a reward.
+        core = frame[264:285, 387:408].copy()
+        frame[262:287, 385:410] = 0
+        frame[264:285, 387:408] = core
+        self.assertFalse(t.combat_drops(frame)[0])
+        chest = self.features.get_feature_by_name(frame, 'boss_drop').mat
+        frame[262:287, 385:410] = chest
+        frame[262:287, 385:410, 0] = np.roll(chest[:, :, 0], 3, axis=0)
+        observed = {}
+        self.assertFalse(t.combat_drops(frame, observation=observed)[0])
+        self.assertGreaterEqual(observed['gray_score'], 0.76)
+        self.assertEqual(observed['marker'], 'absent')
+        t.boss_fight = False
+        self.assertFalse(t.combat_drops(self.tinted_reward())[0])
+
+    def test_wanji_local_marker_requires_consecutive_stationary_frames(self):
+        t = self.victory_task()
+        first, moved = self.tinted_reward(), self.tinted_reward(386)
+        _, direct, _ = self.pickup_frames()
+        trace = self.loss_trace([first, None, first, self.boss_frame(), first, moved, direct, first])
+        self.assertEqual(trace['events'][-1]['marker'], 'local')
+        self.assertTrue(trace['events'][-1]['new_drop'])
+        for tracing in (True, False):
+            self.victory_task()
+            if not tracing:
+                t._victory_trace = None
+            t.next_frame = Mock(side_effect=[first, moved, moved.copy()])
+            with self.assertRaisesRegex(CombatStop, 'Boss reward appeared') as stop:
+                t.action_frame('hiyuki', float('inf'), False)
+            self.assertEqual(stop.exception.outcome, 'Victory')
+            self.assertEqual(t.next_frame.call_count, 3)
+        self.down.assert_not_called()
+        t.click_box.assert_not_called()
+
+    def test_wanji_local_marker_at_entry_blocks_all_reward_sources(self):
+        t = self.victory_task()
+        start = self.boss_frame()
+        local = self.tinted_reward()
+        start[262:287, 385:410] = local[262:287, 385:410]
+        self.assertFalse(t.drops(start))
+        t.reset_encounter()
+        t.prepare_touch = Mock(return_value=start)
+        t.next_frame = Mock(return_value=start)
+        t.prepare_first_switch = Mock(side_effect=CombatStop('Unknown', 'Stop after entry'))
+        with self.assertRaisesRegex(CombatStop, 'Stop after entry'):
+            t._fight(Mock(), False, False)
+        self.assertEqual(t.previous_drops, {'Boss reward appeared'})
+        _, direct, _ = self.pickup_frames()
+        covered = self.overlay(self.world, 'covered_reward', 816, 260)
+        trace = self.loss_trace([local, local, direct, covered])
+        lost = [e for e in trace['events'] if e['event'] == 'lost']
+        self.assertEqual([e['marker'] for e in lost], ['local', 'local', 'direct', 'restored'])
+        self.assertFalse(any(e['new_drop'] for e in lost))
+        self.down.assert_not_called()
+        t.click_box.assert_not_called()
+
+    def test_wanji_exact_overlap_threshold_and_cutoff(self):
+        t = self.victory_task()
+        echo = self.overlay(self.world, 'echo2', 444, 251)
+        remaining = echo_highlights(echo)
+        pixels = np.flatnonzero(remaining)
+        self.assertGreater(len(pixels), 1150)
+        remaining.flat[pixels[:1150]] = False
+        t.last_boss_highlights = remaining
+        trace = self.loss_trace([echo] * 3)
+        self.assertEqual(trace['events'][-1]['triple'], 1150)
+        remaining.flat[pixels[1150]] = False
+        t.next_frame = Mock(side_effect=[echo] * 3)
+        t.sleep = Mock()
+        with self.assertRaisesRegex(CombatStop, 'Echo appeared') as stop:
+            t.action_frame('hiyuki', float('inf'), False)
+        self.assertEqual(stop.exception.outcome, 'Victory')
+        t.logger.warning.assert_called_once()
+
+        self.victory_task()
+        t.last_boss_highlights = remaining
+        t.next_frame = Mock(side_effect=[echo] * 3)
+        with patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=[0, 0, 1, 2, 3, 4, 8, 8]):
+            with self.assertRaisesRegex(CombatStop, 'Target lost'):
+                t.action_frame('hiyuki', 120, False)
+        message, = t.logger.warning.call_args.args
+        self.assertEqual(json.loads(message.removeprefix('Wanji victory evidence '))['events'][-1]['event'], 'cutoff')
+        self.down.assert_not_called()
+
+    def test_wanji_trace_failure_preserves_stop_and_does_not_touch_other_modes(self):
+        t = self.victory_task()
+        t.logger.warning.side_effect = OSError('log unavailable')
+        t.next_frame.return_value = self.world
+        with patch('src.task.AndroidAutoCombatTask.monotonic', side_effect=[0, 0, 1, 8, 8]):
+            with self.assertRaisesRegex(CombatStop, 'Target lost') as stop:
+                t.action_frame('hiyuki', 120, False)
+        self.assertEqual(stop.exception.outcome, 'Disengaged')
+        t.logger.warning.assert_called_once()
+        self.assertNotIn('Warning', t.info)
+        self.assertIsNone(AndroidAutoCombatTask(self.executor, None)._victory_trace)
+        self.down.assert_not_called()
+        t.click_box.assert_not_called()
 
     def test_enemy_returns_before_pickup(self):
         self.task.next_frame.return_value = self.boss_frame()

@@ -27,6 +27,7 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
     target_loss_seconds = 8
     combat_seconds = 120
     trace_switch_failures = True
+    trace_victory_failures = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -125,6 +126,30 @@ class AndroidFarmEchoTask(AndroidFarmCombatTask):
         if entering and state and not boss_visible(state[0]):
             raise CombatStop('No encounter', 'No stable enemy health bar')
         return state
+
+    def combat_drops(self, frame, *, observation=None):
+        drops = self.drops(frame, observation=observation)
+        if drops or not self.boss_fight:
+            return drops, None
+
+        # Background colour can bleed into the two-pixel rim. Require the
+        # full grayscale shape AND the colour chest at exactly that location.
+        # Keep pickup checks on the original direct and restored matches.
+        marker = self.find_one('boss_drop', frame=frame, box=Box(170, 80, 940, 520),
+                               use_gray_scale=True, threshold=0.76)
+        if not marker:
+            return set(), None
+        if observation is not None:
+            observation.update(gray_score=round(marker.confidence, 6), marker_x=marker.x, marker_y=marker.y)
+        chest = self.executor.feature_set.get_feature_by_name(frame, 'boss_drop').mat
+        core = chest[2:-2, 2:-2]
+        area = Box(marker.x + 2, marker.y + 2, core.shape[1], core.shape[0])
+        match = self.find_one('boss_drop', frame=frame, template=core, box=area, threshold=0.78)
+        if not match:
+            return set(), None
+        if observation is not None:
+            observation.update(marker='local', core_score=round(match.confidence, 6))
+        return {'Boss reward appeared'}, (marker.x, marker.y)
 
     def can_skip_input(self, frame):
         return boss_visible(frame, in_combat=True)
