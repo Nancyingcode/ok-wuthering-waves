@@ -1,6 +1,7 @@
 """One encounter or one practice rotation on the cloud touch HUD."""
 
 import json
+from collections import deque
 from contextlib import contextmanager, suppress
 from time import monotonic, monotonic_ns
 
@@ -42,6 +43,60 @@ class _SwitchTrace:
         entry = dict(ms=(monotonic_ns() - self.start) // 1_000_000, event=event, **fields)
         self.events.append(entry)
         return entry
+
+
+class _VictoryTrace:
+    """Keep the last target-loss window and its lead-in without retaining screenshots."""
+
+    def __init__(self):
+        self.start = monotonic_ns()
+        self.events = deque(maxlen=96)
+        self.window = 0
+        self.last_change = None
+        self.last_cast = None
+        self.previous = self.overlap = None
+
+    def mark(self, event, frame=None, *, baseline=None, raw=None, **fields):
+        # A missing baseline disables the fallback. An observed mask with zero
+        # pixels is valid, so never collapse these two states in diagnostics.
+        with suppress(Exception):
+            entry = dict(ms=(monotonic_ns() - self.start) // 1_000_000, event=event, **fields)
+            if event == 'window':
+                self.window += 1
+            entry['window'] = self.window
+            entry['baseline'] = None if baseline is None else int(np.count_nonzero(baseline))
+            if event != 'lost':
+                self.previous = self.overlap = None
+            if frame is not None:
+                entry['objective'] = int(objective_pixels(frame))
+                entry['hp_red_fraction'] = round(float(boss_fill_fraction(frame)), 4)
+                if event == 'lost':
+                    # Raw overlap is diagnostic only. It may span an uncleared
+                    # objective and must never seed the production evidence.
+                    mask = raw if raw is not None else echo_highlights(frame)
+                    entry['raw3'] = None
+                    if self.overlap is not None:
+                        entry['raw3'] = int(np.count_nonzero(mask & self.overlap))
+                    self.overlap = None if self.previous is None else mask & self.previous
+                    self.previous = mask
+                else:
+                    entry['boss'] = bool(boss_visible(frame, in_combat=True))
+            if event == 'target' and (baseline is not None or fields['had_baseline']):
+                if baseline is None:
+                    entry['change'] = 'clear'
+                else:
+                    entry['change'] = 'replace' if fields['had_baseline'] else 'set'
+                self.last_change = entry
+            if event == 'liberation_before':
+                self.last_cast = entry
+            self.events.append(entry)
+
+    def report(self, logger, previous_drops):
+        # Diagnostics must not replace the original stop or delay it with more captures.
+        with suppress(Exception):
+            data = dict(previous_drops=sorted(previous_drops), last_change=self.last_change,
+                        last_cast=self.last_cast, events=list(self.events))
+            logger.warning('Wanji victory evidence ' + json.dumps(data, separators=(',', ':')))
 
 
 def bright_echo_timer(frame):
@@ -245,16 +300,20 @@ def objective_cleared(frame):
     return bright_text < 80 and objective_badge_pixels(frame) < 40
 
 
+def boss_fill_fraction(frame):
+    return np.mean(frame[40:43, 455:834, 2] > 212)
+
+
 def final_boss_phase(frame):
     # Only use the Echo fallback after observing both the active objective
     # and the last part of the health bar. A reset also hides the objective.
-    fill = frame[40:43, 455:834, 2]
-    return objective_pixels(frame) > 450 and np.mean(fill > 212) < 0.2
+    return objective_pixels(frame) > 450 and boss_fill_fraction(frame) < 0.2
 
 
 class AndroidAutoCombatTask(AndroidCombatBase):
     single_encounter = True
     trace_switch_failures = False
+    trace_victory_failures = False
     # Landing and switching can briefly obscure the jump icon or portraits.
     layout_attempts = 9
     target_loss_seconds = 5
@@ -320,6 +379,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         self.initial_boss_highlights = None
         self.liberation_highlights = None
         self.previous_drops = set()
+        self._victory_trace = _VictoryTrace() if self.trace_victory_failures else None
 
     def team(self, frame, *, check_health=True, reject_mismatch=False, rows=None):
         # The active character is hidden. Identify both reserves independently
@@ -567,16 +627,23 @@ class AndroidAutoCombatTask(AndroidCombatBase):
     def target_visible(self, frame, *, in_combat):
         return enemy_visible(frame, in_combat=in_combat)
 
-    def drops(self, frame):
+    def drops(self, frame, *, observation=None):
         # A boss can respawn on top of an uncollected Echo. Approaching
         # that Echo can reveal "Absorb" while the boss is still alive.
         absorb = self.find_one('absorb', frame=frame, box=Box(800, 160, 285, 325))
+        if observation is not None:
+            observation['absorb'] = bool(absorb)
+            observation['marker'] = 'absent'
         if not self.boss_fight:
             return {'Echo appeared'} if absorb else set()
         # At the right edge the distance label becomes an arrow. The small
         # chest still matches on bright ground, with less contrast.
         # Markers behind the camera appear just above the bottom controls.
-        if self.find_one('boss_drop', frame=frame, box=Box(170, 80, 940, 520), threshold=0.76):
+        marker = self.find_one('boss_drop', frame=frame, box=Box(170, 80, 940, 520), threshold=0.76)
+        if marker:
+            if observation is not None:
+                observation.update(marker='direct', marker_x=marker.x, marker_y=marker.y,
+                                   marker_score=round(marker.confidence, 6))
             return {'Boss reward appeared'}
         if absorb:
             # The translucent prompt can cover half the marker. Restore
@@ -587,9 +654,20 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             panel = restored[y:y + 43, x:x + 160]
             panel[:] = cv2.addWeighted(panel, 6, panel, 0, -43 * 6)
             area = Box(x, y - 24, 160, 91)
-            if self.find_one('boss_drop', frame=restored, box=area, threshold=0.76):
+            marker = self.find_one('boss_drop', frame=restored, box=area, threshold=0.76)
+            if marker:
+                if observation is not None:
+                    observation.update(marker='restored', marker_x=marker.x, marker_y=marker.y,
+                                       marker_score=round(marker.confidence, 6))
                 return {'Boss reward appeared'}
         return set()
+
+    def combat_drops(self, frame, *, observation=None):
+        # Entry and target loss must use the same detector. Only a local
+        # fallback needs a position key in addition to the drop category.
+        if observation is None:
+            return self.drops(frame), None
+        return self.drops(frame, observation=observation), None
 
     def tracker_reward(self, frame):
         # Quest text can cover the lid. Only search just below that text
@@ -604,8 +682,14 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         # immediately. Require two observations before engaging or resuming.
         seen = not entering
         locked = False
-        until = min(deadline, monotonic() + (12 if entering else self.target_loss_seconds))
-        evidence = set()
+        started = monotonic()
+        until = min(deadline, started + (12 if entering else self.target_loss_seconds))
+        trace = self._victory_trace if self.boss_fight and self.engaged_at is not None and not practice else None
+        if trace:
+            trace.mark('window', active=active, switching=switching, budget_ms=round((until - started) * 1000),
+                       baseline=self.last_boss_highlights)
+        evidence, evidence_position = set(), None
+        previous_observation = None
         echo = None
         previous = None
         frame = None
@@ -617,15 +701,20 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 # the target-loss window so flashes cannot prolong a fight.
                 frame = self.guarded_frame()
                 if not self.ready(frame):
+                    if trace:
+                        trace.mark('not_ready', baseline=self.last_boss_highlights, missing=frame is None)
                     seen = False
-                    evidence.clear()
+                    evidence, evidence_position = set(), None
                     echo = previous = None
                     self.sleep(0.12)
                     continue
             current, slots = self.team(frame)
             if current != active:
                 raise RuntimeError('Unexpected active character')
-            if monotonic() >= until:
+            checked = monotonic()
+            if checked >= until:
+                if trace:
+                    trace.mark('cutoff', baseline=self.last_boss_highlights)
                 break
             if practice:
                 # Practice bypasses enemy checks but still cannot switch
@@ -637,34 +726,55 @@ class AndroidAutoCombatTask(AndroidCombatBase):
             visible = self.target_visible(frame, in_combat=not entering)
             if self.boss_fight and visible and not self.single_encounter:
                 near_defeat = boss_visible(frame, in_combat=True) and final_boss_phase(frame)
+                had_baseline = self.last_boss_highlights is not None
                 self.last_boss_highlights = echo_highlights(frame) if near_defeat else None
+                if trace:
+                    trace.mark('target', frame, baseline=self.last_boss_highlights, had_baseline=had_baseline)
             if self.engaged_at is not None and not visible:
                 # A pre-existing Echo, a single frame or an empty gauge is
                 # insufficient. Require the same new drop on two clear frames.
-                drops = self.drops(frame) - self.previous_drops
+                observation = {} if trace else None
+                detected, position = self.combat_drops(frame, observation=observation)
+                drops = detected - self.previous_drops
                 confirmed = evidence & drops
-                if confirmed:
+                # Never pair a location-specific match with a different
+                # position or a single ordinary marker.
+                if confirmed and position == evidence_position:
+                    # The winning frame exits before the loss trace is updated.
+                    # Record both original matches without capturing another frame.
+                    if trace:
+                        with suppress(Exception):
+                            pair = dict(window=trace.window, frames=[previous_observation, observation])
+                            self.logger.info('Wanji reward confirmed ' + json.dumps(pair, separators=(',', ':')))
                     raise CombatStop('Victory', min(confirmed))
-                evidence = drops
+                evidence, evidence_position = drops, position
+                previous_observation = observation
                 # The chest marker can be off screen. Require the objective
                 # to disappear and a new, stable silhouette across three frames.
                 cleared = objective_cleared(frame) if self.single_encounter else objective_pixels(frame) < 80
                 baseline = self.last_boss_highlights
                 if baseline is None and self.liberation_highlights is not None and self.tracker_reward(frame):
                     baseline = self.liberation_highlights
+                raw = triple = None
                 if baseline is not None and cleared:
-                    highlights = echo_highlights(frame) & ~baseline
+                    raw = echo_highlights(frame)
+                    highlights = raw & ~baseline
                     if previous is not None:
                         overlap = highlights & previous
-                        if echo is not None and np.count_nonzero(overlap & echo) > 1150:
-                            raise CombatStop('Victory', 'Echo appeared')
+                        if echo is not None:
+                            triple = int(np.count_nonzero(overlap & echo))
+                            if triple > 1150:
+                                raise CombatStop('Victory', 'Echo appeared')
                         echo = overlap
                     previous = highlights
                 else:
                     echo = previous = None
+                if trace:
+                    trace.mark('lost', frame, baseline=baseline, raw=raw, remaining_ms=round((until - checked) * 1000),
+                               cleared=bool(cleared), new_drop=bool(drops), triple=triple, **observation)
             else:
                 self.liberation_highlights = None
-                evidence.clear()
+                evidence, evidence_position = set(), None
                 echo = previous = None
             locked = switching and self.switch_disabled(frame, active)
             if self.single_encounter and not switching:
@@ -680,6 +790,8 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 raise CombatLayoutUnconfirmed('Expected the default combat touch layout')
             if enemy_visible(frame, in_combat=True):
                 raise CombatStop('Unknown', 'Action still locked' if locked else 'No stable enemy health bar')
+            if trace:
+                trace.report(self.logger, self.previous_drops)
             raise CombatStop('Disengaged', 'Target lost without victory evidence')
 
     def switch_disabled(self, frame, active):
@@ -870,6 +982,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         # Echo alone is insufficient: also require a new partial chest on
         # every clear post-cast frame, and disarm if the enemy returns.
         before = self.last_frame
+        trace = self._victory_trace if self.boss_fight and self.engaged_at is not None else None
+        if trace:
+            trace.mark('liberation_before', before, active=active, finisher=bool(finisher),
+                       baseline=self.last_boss_highlights)
         highlights = None
         if self.single_encounter and self.boss_fight and before is not None and not self.previous_drops:
             tracked = boss_visible(before, in_combat=True) and objective_badge_pixels(before) >= 180
@@ -895,7 +1011,10 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         reward_seen = False
         while monotonic() < until:
             frame = self.guarded_frame()
-            if self.ready(frame):
+            ready = self.ready(frame)
+            if trace:
+                trace.mark('liberation_sample', frame, ready=bool(ready), baseline=self.last_boss_highlights)
+            if ready:
                 if self.team(frame)[0] != active:
                     raise RuntimeError('Unexpected active character after liberation')
                 if highlights is not None and boss_visible(frame, in_combat=True):
@@ -911,6 +1030,8 @@ class AndroidAutoCombatTask(AndroidCombatBase):
                 confirmed = spent and recovered
                 if confirmed:
                     self.liberation_highlights = highlights
+                    if trace:
+                        trace.mark('liberation_confirmed', baseline=self.last_boss_highlights)
                     self.info_add('Confirmed combat inputs')
                     self.info_add('Confirmed liberations')
                 # A new chest can prove victory even when glare hides the
@@ -1257,7 +1378,7 @@ class AndroidAutoCombatTask(AndroidCombatBase):
         if not practice:
             self.engaged_at = monotonic()
             self.boss_fight = boss_visible(state[0])
-            self.previous_drops = self.drops(state[0])
+            self.previous_drops, _ = self.combat_drops(state[0])
             if self.single_encounter and self.boss_fight:
                 self.initial_boss_highlights = echo_highlights(state[0])
                 if self.tracker_reward(state[0]):
