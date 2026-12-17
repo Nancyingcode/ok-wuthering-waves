@@ -159,6 +159,29 @@ class TestAndroidDaily(unittest.TestCase):
         self.assertIsNone(task.reward_prompt(screenshot('domain_start.png')))
         task.click_box.assert_not_called()
 
+    def test_domain_double_price_retries_only_an_empty_reading(self):
+        task = self.make_task(AndroidDomainTask)
+        labels = task.labels
+
+        def read_labels(frame, area):
+            if area == (756, 432, 50, 40):
+                return primary
+            return labels(frame, area)
+
+        task.labels = read_labels
+        primary = []
+        for once, name, counters in ((40, 'domain_claim.png', (205, 50)), (60, 'domain_tacet_claim.png', (127, 0))):
+            with self.subTest(once=once):
+                task.once = once
+                self.assertEqual(task.reward_dialog(screenshot(name)), counters)
+
+        task.once = 40
+        frame = screenshot('domain_claim.png')
+        for texts in (('120',), ('8O',), ('080',), ('80', '120'), ('80', '8')):
+            with self.subTest(texts=texts):
+                primary = [Box(0, 0, 1, 1, name=text) for text in texts]
+                self.assertIsNone(task.reward_dialog(frame))
+
     def test_wanji_absorption_receipt(self):
         task = self.make_task(AndroidFarmEchoTask)
         task.sleep = Mock()
