@@ -2571,3 +2571,6 @@ msgstr "Python은 앱의 모든 권한을 가집니다. 신뢰하는 코드만 �
 
 msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
 msgstr "캐릭터 코드에서 이 팀의 신뢰할 수 있는 로컬 Python을 실행합니다. 연습에서는 공명 해방을 사용하지 않습니다."
+
+msgid "Cannot confirm whether the first daily task is claimable"
+msgstr "첫 번째 일일 임무의 포인트 수령 가능 여부를 확인할 수 없습니다"

@@ -2568,3 +2568,6 @@ msgstr "Python はアプリの全権限で動作します。信頼できるコ�
 
 msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
 msgstr "キャラコードからチームの信頼できるローカル Python を実行します。練習では共鳴解放を使いません。"
+
+msgid "Cannot confirm whether the first daily task is claimable"
+msgstr "デイリー任務の先頭行でポイントを受け取れるか確認できません"

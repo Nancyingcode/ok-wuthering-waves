@@ -149,13 +149,44 @@ class TestDailyRoutine(unittest.TestCase):
             self.task.run()
         self.mail.run.assert_called_once()
 
-    def test_unreadable_task_row_skips_both_combat_steps(self):
-        self.task.config.update({'Waveplate budget': 200, 'Farm one daily Echo at Wanji': True})
-        self.daily.run.return_value['task_claimable'] = None
-        self.assertFalse(self.task.run()['completed'])
+    def test_unreadable_task_row_stops_before_combat_and_other_rewards(self):
+        self.task.config.update({'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True,
+                                 'Close cloud game on completion': True})
+        self.task.needs_echo = Mock()
+        self.daily.run.return_value = dict(progress(0, 40), task_claimable=None)
+        with self.assertRaisesRegex(RuntimeError, 'first daily') as error:
+            self.task.run()
+        self.assertEqual(self.task.info['End reason'], str(error.exception))
+        self.assertEqual((self.task.report['spent'], self.task.report['pending']), (0, 0))
+        self.assertFalse(self.task.report['completed'])
+        self.domain.run.assert_not_called()
+        self.task.needs_echo.assert_not_called()
+        self.echo.run.assert_not_called()
+        self.mail.run.assert_not_called()
+        self.radio.run.assert_not_called()
+        self.manager.device.app_stop.assert_not_called()
+
+    def test_unknown_task_row_after_domain_preserves_spend_and_stops(self):
+        self.task.config.update({'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True})
+        self.daily.run.side_effect = [progress(20, 40), dict(progress(20, 80), task_claimable=None)]
+        self.domain.report = {'Waveplates used': 40, 'Pending Waveplates': 0}
+        with self.assertRaisesRegex(RuntimeError, 'first daily'):
+            self.task.run()
+        self.assertEqual((self.task.report['spent'], self.task.report['pending']), (40, 0))
+        self.echo.run.assert_not_called()
+        self.mail.run.assert_not_called()
+        self.radio.run.assert_not_called()
+
+    def test_unknown_task_row_at_target_allows_confirmed_completion(self):
+        self.task.config.update({'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True,
+                                 'Close cloud game on completion': True})
+        self.daily.run.return_value = dict(progress(100, 40), task_claimable=None)
+        self.assertTrue(self.task.run()['completed'])
         self.domain.run.assert_not_called()
         self.echo.run.assert_not_called()
+        self.mail.run.assert_called_once()
         self.radio.run.assert_called_once()
+        self.manager.device.app_stop.assert_called_once_with('com.kuro.cloudgame')
 
     def test_unreadable_activity_with_locked_chests_stops_before_combat(self):
         self.task.config.update({**VERINA_SETTINGS, 'Waveplate budget': 40, 'Farm one daily Echo at Wanji': True})

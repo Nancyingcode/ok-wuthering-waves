@@ -102,12 +102,34 @@ class AndroidDailyTask(AndroidTask):
             if value is not None or not thumb or thumb[1] >= 434:
                 return value
 
-    def claim_button(self, frame):
+    def first_task_button(self, frame):
+        # A lower row can occupy the same coordinates after scrolling.
+        if self.page(frame) != 'daily':
+            return None
+        thumb = self.scroll_thumb(frame)
+        if not thumb or thumb[0] > 5:
+            return None
+        if go := self.find_one('daily_go', frame=frame):
+            return go
         button = self.find_one('daily_claim', frame=frame, threshold=0.93)
-        if button:
-            blue, green, red = button.crop_frame(frame).mean(axis=(0, 1))
-            if min(red, green) > 190 and green - blue > 25:
-                return button
+        if not button:
+            # Half resolution suppresses cloud rendering differences in the small glyphs.
+            # Require the exact label as well, since downsampling loses stroke detail.
+            row = Box(1095, 163, 64, 30)
+            button = self.find_one('daily_claim', frame=frame, box=row, threshold=0.93, target_height=360)
+            if not button:
+                return None
+            labels = self.ocr(frame=frame, box=row, threshold=0.93, frame_processor=enlarge_digits)
+            if [label.name for label in labels] != ['领取']:
+                return None
+        blue, green, red = button.crop_frame(frame).mean(axis=(0, 1))
+        if min(red, green) > 190 and green - blue > 25:
+            return button
+
+    def claim_button(self, frame):
+        button = self.first_task_button(frame)
+        if button and button.name == 'daily_claim':
+            return button
 
     def ready_chest(self, frame, milestone):
         x = CHESTS[milestone]
@@ -128,11 +150,8 @@ class AndroidDailyTask(AndroidTask):
         return 'unknown'
 
     def progress(self, frame):
-        claimable = None
-        if self.claim_button(frame):
-            claimable = True
-        elif self.find_one('daily_go', frame=frame):
-            claimable = False
+        button = self.first_task_button(frame)
+        claimable = None if button is None else button.name == 'daily_claim'
         return {
             'activity': self.activity(frame),
             'waveplates': self.waveplates(frame),
@@ -142,11 +161,13 @@ class AndroidDailyTask(AndroidTask):
 
     def claim_points(self, before):
         points = before['activity']
-        if points is None or points >= 100 or not before['task_claimable']:
+        if points is None or points >= 100 or before['task_claimable'] is not True:
             return before
         frame = self.verified_frame('daily')
         button = self.claim_button(frame)
-        if not button or self.activity(frame) != points:
+        if not button:
+            self.stop_unconfirmed_task()
+        if self.activity(frame) != points:
             raise RuntimeError('Daily activity changed before collecting points')
         self.click_box(button, after_sleep=0.5)
 
@@ -182,9 +203,23 @@ class AndroidDailyTask(AndroidTask):
                 return False
         return True
 
+    def stop_unconfirmed_task(self):
+        reason = 'Cannot confirm whether the first daily task is claimable'
+        self.info_set('End reason', reason)
+        raise RuntimeError(reason)
+
+    def require_task_state(self, progress):
+        # Once all milestones are reached the first row no longer affects collection.
+        points = progress['activity']
+        if points is not None and points >= 100:
+            return
+        if progress['task_claimable'] is None:
+            self.stop_unconfirmed_task()
+
     def collect(self, progress):
-        while self.consistent(progress) and progress['task_claimable'] and progress['activity'] < 100:
+        while self.consistent(progress) and progress['task_claimable'] is True and progress['activity'] < 100:
             progress = self.claim_points(progress)
+        self.require_task_state(progress)
         for level in CHESTS:
             if not self.consistent(progress):
                 break
@@ -195,6 +230,7 @@ class AndroidDailyTask(AndroidTask):
             progress = self.progress(self.verified_frame('daily'))
             if progress['chests'][level] != 'claimed':
                 raise RuntimeError('Chest collection unconfirmed, stopping without retry')
+            self.require_task_state(progress)
         return progress
 
     def run(self):
