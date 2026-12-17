@@ -65,7 +65,7 @@ class AndroidDailyRoutineTask(AndroidDailyTask):
         self.info_set('Daily Waveplate progress', f'{used}/180' if used is not None else '?')
         if not self.consistent(progress) or 'ready' in progress['chests'].values():
             raise RuntimeError('Daily rewards unconfirmed')
-        # An unreadable first row may still offer enough free points to finish.
+        self.require_task_state(progress)
         self.report['needs_combat'] = points < 100 and progress['task_claimable'] is False
 
     def echo_progress(self, frame):

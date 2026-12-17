@@ -2553,3 +2553,6 @@ msgstr "Ejecuta solo Python de confianza. Tiene todos los permisos de la aplicac
 
 msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
 msgstr "Ejecuta Python local de confianza del equipo desde Código de personaje. La práctica omite la Liberación."
+
+msgid "Cannot confirm whether the first daily task is claimable"
+msgstr "No se puede confirmar si hay puntos para recoger en la primera tarea diaria"

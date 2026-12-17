@@ -306,6 +306,67 @@ class TestAndroidDaily(unittest.TestCase):
         self.task.collect(report)
         self.task.click_box.assert_not_called()
 
+    def test_touch_claim_requires_a_second_verified_first_row(self):
+        task = self.make_task(AndroidDailyClaimTask)
+        frame = screenshot('daily.png')
+        frame[138:218, 1020:1230] = screenshot('daily_touch_claim.png')
+        before = task.progress(frame)
+        self.assertIs(before['task_claimable'], True)
+        scrolled = frame.copy()
+        scrolled[:, 1244:1250] = screenshot('cloud_scrolled.png')[:, 1244:1250]
+        wrong_page = screenshot('weekly.png')
+        wrong_page[138:218, 1020:1250] = frame[138:218, 1020:1250]
+        dimmed = frame.copy()
+        dimmed[138:218, 1020:1230] //= 2
+        for changed in (scrolled, wrong_page, dimmed, screenshot('disconnected.png'), screenshot('earned.png')):
+            task.next_frame.return_value = changed
+            with self.assertRaises(RuntimeError):
+                task.claim_points(before)
+            task.click_box.assert_not_called()
+        task.next_frame.side_effect = [frame, screenshot('earned.png')]
+        task.executor.frame = screenshot('earned.png')
+        task.executor.wait_condition = lambda check, *args, **kwargs: check()
+        self.assertEqual(task.claim_points(before)['activity'], 20)
+        task.click_box.assert_called_once()
+        self.assertEqual(task.click_box.call_args.args[0].name, 'daily_claim')
+
+    def test_touch_claim_requires_unambiguous_text_and_enabled_color(self):
+        frame = screenshot('daily.png')
+        frame[138:218, 1020:1230] = screenshot('daily_touch_claim.png')
+        for names in ([], ['前往'], ['已完成'], ['领取', '前往']):
+            labels = [Box(0, 0, 1, 1, name=name) for name in names]
+            with self.subTest(names=names), patch.object(self.task, 'ocr', return_value=labels):
+                self.assertIsNone(self.task.claim_button(frame))
+        button = frame[138:218, 1020:1230]
+        button[:] = cv2.cvtColor(button, cv2.COLOR_BGR2GRAY)[:, :, None]
+        self.assertIsNone(self.task.claim_button(frame))
+
+    def test_unknown_first_row_stops_before_ready_chest_but_query_remains_read_only(self):
+        frame = screenshot('earned.png')
+        frame[232:312, 1020:1230] = screenshot('daily_touch_claim.png')
+        frame[138:218, 1020:1230] = screenshot('cloud_scrolled.png')[195:275, 1020:1230]
+        self.task.next_frame.side_effect = [frame, frame, screenshot('world.png')]
+        with patch.object(self.task, 'wait_page', side_effect=['daily', 'world']):
+            progress = self.task.run()
+        self.assertIsNone(progress['task_claimable'])
+        self.assertEqual(progress['chests'][20], 'ready')
+        self.assertEqual([c.args[0].name for c in self.task.click_box.call_args_list], ['guide_close'])
+        task = self.make_task(AndroidDailyClaimTask)
+        task.next_frame.return_value = frame
+        with patch.object(task, 'wait_page', return_value='daily'), self.assertRaisesRegex(RuntimeError, 'first daily'):
+            task.run()
+        task.click_box.assert_not_called()
+
+    def test_unknown_row_after_points_stops_before_chest(self):
+        task = self.make_task(AndroidDailyClaimTask)
+        after = task.progress(screenshot('earned.png'))
+        after['task_claimable'] = None
+        with patch.object(task, 'claim_points', return_value=after) as claim:
+            with self.assertRaisesRegex(RuntimeError, 'first daily'):
+                task.collect(task.progress(screenshot('daily.png')))
+        claim.assert_called_once()
+        task.click_box.assert_not_called()
+
     def test_missing_or_contradictory_progress_blocks_rewards(self):
         progress = self.task.progress(screenshot('earned.png'))
         for points in (None, 0, 100):

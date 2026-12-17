@@ -2694,3 +2694,6 @@ msgstr "只執行可信任的 Python 程式碼，它擁有應用程式的所有�
 
 msgid "Run trusted local Python from Character Code for this team. Practice skips Liberation."
 msgstr "執行「角色程式碼」中本隊的可信本機 Python，演練略過共鳴解放。"
+
+msgid "Cannot confirm whether the first daily task is claimable"
+msgstr "無法確認每日任務首行積分是否可領取"
