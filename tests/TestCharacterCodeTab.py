@@ -93,6 +93,42 @@ class TestCharacterCodeTab(unittest.TestCase):
         self.assertIn('PACKAGE_ID', tab.editor.toPlainText())
         self.assertEqual(tab.current_code_state, TEAM_CODE_MODE_IMPORT)
 
+    def test_cloud_import_after_leaving_pc_or_deleting_last_team_selects_member_without_prompt(self):
+        from custom_teams.android_cloud.build import SOURCE, build
+        from src.char.CustomCharLoader import CloudTeam
+
+        pc = ('Hiyuki', 'Lucilla', 'Suisui')
+        create_custom_team(pc)
+        archive = build(SOURCE / 'Hiyuki_Lucilla_Suisui', Path(self.temp_dir.name))
+        tab = CharacterCodeTab()
+        self.addCleanup(tab.deleteLater)
+        self.assertEqual(tab.current_team, pc)
+        self.assertTrue(tab.editor.toPlainText())
+        tab.platform_combo.setCurrentIndex(1)
+
+        def import_into_empty_editor():
+            self.assertIsNone(tab.current_team)
+            self.assertTrue(tab.editor.isReadOnly())
+            self.assertEqual(tab.editor.toPlainText(), '')
+            with (
+                patch.object(tab, '_confirm_discard_changes', return_value=False) as discard,
+                patch('src.gui.CharacterCodeTab.QFileDialog.getOpenFileName', return_value=(str(archive), '')),
+                patch.object(ImportTeamDialog, 'exec', return_value=True),
+            ):
+                tab.import_team_button.click()
+            discard.assert_not_called()
+            self.assertEqual(tab.current_team, CloudTeam(pc))
+            self.assertEqual(tab.current_char_cls.__name__, 'Hiyuki')
+            self.assertIn('PACKAGE_ID', tab.editor.toPlainText())
+            self.assertFalse(tab._has_unsaved_changes())
+
+        with patch('src.gui.CharacterCodeTab.show_info_bar'):
+            import_into_empty_editor()
+            with patch('src.gui.CharacterCodeTab.MessageBox') as confirm:
+                confirm.return_value.exec.return_value = True
+                tab.delete_team_button.click()
+            import_into_empty_editor()
+
     def test_platform_filter_preserves_pc_team_and_guards_cloud_edits(self):
         from src.char.CustomCharLoader import CloudTeam
 
@@ -109,11 +145,15 @@ class TestCharacterCodeTab(unittest.TestCase):
         self.assertEqual(len(tab.characters), 4)
         self.assertIn('src.combat.android_char', tab.editor.toPlainText())
         self.assertTrue(tab.workshop_button.isHidden())
-        tab.editor.appendPlainText('# custom')
-        with patch.object(tab, '_confirm_discard_changes', return_value=False):
-            tab.platform_combo.setCurrentIndex(0)
-        self.assertEqual(tab.platform_combo.currentIndex(), 1)
-        self.assertEqual(tab.current_team, cloud)
+        for edit in (tab.editor.toPlainText() + '\n# custom', ''):
+            with self.subTest(cleared=not edit):
+                tab.editor.setPlainText(edit)
+                with patch.object(tab, '_confirm_discard_changes', return_value=False) as discard:
+                    tab.platform_combo.setCurrentIndex(0)
+                discard.assert_called_once_with()
+                self.assertEqual(tab.platform_combo.currentIndex(), 1)
+                self.assertEqual(tab.current_team, cloud)
+                self.assertEqual(tab.editor.toPlainText(), edit)
         with patch.object(tab, '_confirm_discard_changes', return_value=True):
             tab.platform_combo.setCurrentIndex(0)
         self.assertEqual(tab.current_team, pc)
