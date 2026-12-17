@@ -1169,6 +1169,7 @@ class CharacterCodeTab(CustomTab):
         if not enabled:
             self.loading_editor = True
             self.editor.clear()
+            self.clean_code = ""
             self.loading_editor = False
             self.status_label.setText(self.tr("Create or import a team to edit character code."))
             self.reset_button.setText(self.tr("Reset to Built In"))
