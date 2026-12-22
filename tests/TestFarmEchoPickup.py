@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, call
 
-from src.task.FarmEchoTask import FarmEchoTask
+from src.task.FarmEchoTask import FarmEchoTask, RealmRestartError
 
 
 def make_task(config=None):
@@ -81,13 +81,11 @@ class TestFarmEchoPickup(unittest.TestCase):
         task.in_realm.return_value = True
         task.in_combat.return_value = False
         task.in_world = Mock(return_value=False)
-        task.send_key = Mock()
-        task.wait_in_team_and_world = Mock()
-        task.wait_click_feature = Mock()
+        task.restart_in_realm = Mock()
         task.combat_once.side_effect = [False, True]
         task.pick_echo.return_value = True
         steps = Mock()
-        steps.attach_mock(task.wait_click_feature, 'restart')
+        steps.attach_mock(task.restart_in_realm, 'restart')
         steps.attach_mock(task.pick_echo, 'pickup')
 
         task.do_run()
@@ -96,6 +94,25 @@ class TestFarmEchoPickup(unittest.TestCase):
         self.assertEqual(['restart', 'pickup'], [item[0] for item in steps.mock_calls])
         task.incr_drop.assert_called_once_with(True)
         task.go_to_boss_minimap.assert_not_called()
+
+    def test_failed_rechallenge_does_not_reteleport_or_pick_up(self):
+        task = make_task({'Repeat Farm Count': 1})
+        task._just_entered_boss_realm = False
+        task.in_realm.return_value = True
+        task.in_combat.return_value = False
+        task.in_world = Mock(return_value=False)
+        task.restart_in_realm = Mock(side_effect=RealmRestartError)
+        task.should_reteleport_after_farm_exception = Mock(return_value=True)
+
+        with self.assertRaises(RealmRestartError):
+            task.do_run()
+
+        task.restart_in_realm.assert_called_once()
+        task.should_reteleport_after_farm_exception.assert_not_called()
+        task.teleport_to_configured_boss_and_prepare.assert_not_called()
+        task.combat_once.assert_not_called()
+        task.pick_echo.assert_not_called()
+        task.incr_drop.assert_not_called()
 
     def test_successful_combat_resets_entry_retry_budget(self):
         task = make_task({'Repeat Farm Count': 2})
