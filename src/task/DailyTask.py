@@ -1,9 +1,9 @@
 import re
 
+import cv2
 
 from ok import Logger, TaskDisabledException
 from src.Labels import Labels
-from src.task.BaseWWTask import number_re
 from src.task.FarmEchoTask import FarmEchoTask
 from src.task.ForgeryTask import ForgeryTask
 from src.task.GardenTask import GardenTask
@@ -16,6 +16,7 @@ from src.task.BaseCombatTask import BaseCombatTask
 
 logger = Logger.get_logger(__name__)
 
+DAILY_WAVEPLATES = re.compile(r'^([0-9]{1,3})/180$')
 BATTLE_PASS_UNLOCK = re.compile(r'^(?:立即解[锁鎖]|Unlock Now)$', re.I)
 BATTLE_PASS_CONFIRM = re.compile(r'^(?:确定|確定|Confirm|OK)$', re.I)
 BATTLE_PASS_UNSAFE_DIALOG = re.compile(
@@ -90,14 +91,16 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         self.leave_realm_after_login()
 
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
-        condition1 = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
-        condition2 = self.config.get('Farm Nightmare Nest for Daily Echo')
+        farm_all_nests = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
+        farm_daily_echo = self.config.get('Farm Nightmare Nest for Daily Echo')
 
         used_stamina, daily_reward_ready = self.open_daily()
-        need_stamina = not daily_reward_ready and used_stamina < 180
-        need_nightmare = condition1 or (
-                condition2
-                and not daily_reward_ready
+        # 未知活跃度不能当作未达标。独立勾选的全量巢穴不依赖活跃度。
+        activity_incomplete = daily_reward_ready is False
+        need_stamina = activity_incomplete and used_stamina is not None and used_stamina < 180
+        need_nightmare = farm_all_nests or (
+                farm_daily_echo
+                and activity_incomplete
                 and self.config.get('Which to Farm', self.support_tasks[0]) != self.support_tasks[0]
         )
 
@@ -106,10 +109,10 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
                 # 劫持 NightmareNestTask.ensure_main 避免梦魇打完关书
                 self.get_task_by_class(NightmareNestTask).ensure_main = lambda *args, **kwargs: None
 
-                if condition1:
+                if farm_all_nests:
                     self.log_debug('Auto Farm all Nightmare Nest')
                     self.run_task_by_class(NightmareNestTask)
-                elif condition2:
+                else:
                     self.log_debug('Farm Nightmare Nest for Daily Echo')
                     self.get_task_by_class(NightmareNestTask).run_capture_mode()
             except TaskDisabledException:
@@ -302,29 +305,66 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         self.log_info(self.tr('open_daily'))
         self.openF2Book("gray_book_quest")
         self.click(0.17, 0.12, after_sleep=1)
-        progress = self.ocr(0.1, 0.1, 0.5, 0.75, match=re.compile(r'^(\d+)/180$'))
+        progress = self.ocr(0.1, 0.1, 0.5, 0.75, match=DAILY_WAVEPLATES)
         if not progress:
             self.click(0.974, 0.6, after_sleep=1)
-            progress = self.ocr(0.1, 0.1, 0.5, 0.75, match=re.compile(r'^(\d+)/180$'))
-        if progress:
-            current = int(progress[0].name.split('/')[0])
-        else:
-            current = 0
-        self.info_set('current daily progress', current)
-        return current, self.get_total_daily_points() >= 100
-        # 请注意：如果任务【累计消耗180点结晶波片】已完成，current 也可能为 0，因为翻页后也有可能识别不到已用体力。
+            progress = self.ocr(0.1, 0.1, 0.5, 0.75, match=DAILY_WAVEPLATES)
+        # 已完成的波片任务翻页后仍可能看不到，不能据此再消耗 180 点。
+        current = None
+        if len(progress) == 1 and (match := DAILY_WAVEPLATES.fullmatch(progress[0].name)):
+            used = int(match[1])
+            if used <= 180:
+                current = used
+        self.info_set('current daily progress', current if current is not None else '?')
+        points = self._wait_for_daily_points()
+        self.info_set('total daily points', points if points is not None else '?')
+        if points is None:
+            self.log_warning(self.tr('Could not confirm daily activity. Skipping activity-based farming.'))
+            return current, None
+        if current is None and points < 100:
+            self.log_warning(self.tr('Could not confirm Waveplates used. Skipping stamina farming.'))
+        return current, points >= 100
 
     def get_total_daily_points(self):
-        points_boxes = self.ocr(0.19, 0.8, 0.30, 0.93, match=number_re)
-        if points_boxes:
-            try:
-                points = int(re.sub(r'\D', '', points_boxes[0].name))
-            except Exception:
-                points = 0
-        else:
-            points = 0
+        # 保留原有整数接口，涉及消耗的判断使用可区分未知值的稳定读数。
+        points = self._read_daily_points() or 0
         self.info_set('total daily points', points)
         return points
+
+    def _read_daily_points(self, recheck=False):
+        # 排除标题和里程碑，保留区域内所有候选，避免过滤后将拆开的数字误判为唯一结果。
+        if recheck:
+            # 左边缘漏掉首位时，20 或 100 都可能只剩下 0。扩大左侧留白并放大复核。
+            boxes = self.ocr(0.16, 0.82, 0.285, 0.885, threshold=0.8,
+                             frame_processor=lambda image: cv2.resize(image, None, fx=2, fy=2,
+                                                                       interpolation=cv2.INTER_CUBIC))
+        else:
+            boxes = self.ocr(0.175, 0.82, 0.285, 0.885, threshold=0.8)
+        if len(boxes) != 1:
+            return None
+        text = boxes[0].name.strip()
+        if re.fullmatch(r'0|[1-9][0-9]{0,2}', text):
+            return int(text)
+        return None
+
+    def _wait_for_daily_points(self):
+        previous = None
+
+        def read_stable():
+            nonlocal previous
+            points = self._read_daily_points()
+            stable = points is not None and points == previous
+            previous = points
+            if not stable:
+                return None
+            if points < 100 and self._read_daily_points(recheck=True) != points:
+                previous = None
+                return None
+            # wait_until 需要真值，元组可保留有效的零分。
+            return (points,)
+
+        result = self.wait_until(read_stable, time_out=5, settle_time=0)
+        return result[0] if result else None
 
     def claim_daily(self):
         self.info_set('current task', 'claim daily')

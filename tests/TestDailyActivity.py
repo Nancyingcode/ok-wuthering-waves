@@ -1,8 +1,125 @@
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from ok import Box
-from src.task.DailyTask import DailyTask
+from src.task.DailyTask import ADDITIONAL_TASKS, AUTO_FARM_NIGHTMARE_NEST, DailyTask
+from src.task.ForgeryTask import ForgeryTask
+from src.task.NightmareNestTask import NightmareNestTask
+from src.task.WWOneTimeTask import WWOneTimeTask
+
+
+class TestDailyActivity(unittest.TestCase):
+    def setUp(self):
+        task = self.task = DailyTask.__new__(DailyTask)
+        task.tr = str
+        for name in ('log_info', 'log_warning', 'log_debug', 'openF2Book', 'click', 'info_set', 'ocr'):
+            setattr(task, name, Mock())
+        task.wait_until = Mock(side_effect=self.wait_for_frames)
+
+    @staticmethod
+    def wait_for_frames(condition, **kwargs):
+        for _ in range(4):
+            result = condition()
+            if result:
+                return result
+
+    @staticmethod
+    def boxes(*values):
+        return [Box(360, 900, 40, 35, name=value) for value in values]
+
+    def test_completion_preserves_points_above_reward_threshold_and_real_zero(self):
+        for score in (0, 20, 99, 100, 120, 140):
+            with self.subTest(score=score):
+                score_boxes = self.boxes(f' {score} ')
+                self.task.ocr.side_effect = [self.boxes('40/180'), score_boxes, score_boxes, score_boxes]
+                self.assertEqual(self.task.open_daily(), (40, score >= 100))
+                self.task.info_set.assert_called_with('total daily points', score)
+                self.task.log_warning.assert_not_called()
+
+    def test_activity_reader_rejects_missing_split_and_malformed_values(self):
+        for values in ([], ['100', '120'], ['2', '0'], ['-', '0'], ['20/100'], ['1000'], ['00'], ['O'], ['-1']):
+            with self.subTest(values=values):
+                self.task.ocr.return_value = self.boxes(*values)
+                self.assertIsNone(self.task._read_daily_points())
+        self.task.ocr.assert_called_with(0.175, 0.82, 0.285, 0.885, threshold=0.8)
+
+    def test_legacy_integer_reader_still_returns_an_integer(self):
+        for values, expected in (([], 0), (['120'], 120)):
+            with self.subTest(values=values):
+                self.task.ocr.return_value = self.boxes(*values)
+                self.assertEqual(self.task.get_total_daily_points(), expected)
+
+    def test_recheck_vetoes_truncated_zero_and_waits_for_the_full_value(self):
+        for actual in ('20', '100', '120'):
+            with self.subTest(actual=actual):
+                self.task.ocr.reset_mock()
+                self.task.ocr.side_effect = [self.boxes(value) for value in ('0', '0', actual, actual, actual, actual)]
+                self.assertEqual(self.task._wait_for_daily_points(), int(actual))
+                recheck = self.task.ocr.call_args_list[2]
+                self.assertLess(recheck.args[0], self.task.ocr.call_args_list[0].args[0])
+                self.assertIn('frame_processor', recheck.kwargs)
+
+    def test_unconfirmed_activity_is_unknown_even_when_waveplates_are_zero(self):
+        for frames in (['20', None, '20', None], ['0', '20', '0', '20'], ['0', '0', '20', '0', '0', '20']):
+            with self.subTest(frames=frames):
+                readings = [self.boxes(value) if value is not None else [] for value in frames]
+                self.task.ocr.side_effect = [self.boxes('0/180'), *readings]
+                self.assertEqual(self.task.open_daily(), (0, None))
+                self.task.info_set.assert_called_with('total daily points', '?')
+                self.task.wait_until.assert_called_with(unittest.mock.ANY, time_out=5, settle_time=0)
+
+    def test_unreadable_waveplates_are_not_a_fresh_budget(self):
+        for progress in ([], self.boxes('40/180', '80/180'), self.boxes('200/180'), self.boxes('x/180')):
+            with self.subTest(progress=progress):
+                self.task.ocr.side_effect = [[], progress] + [self.boxes('20')] * 3
+                self.assertEqual(self.task.open_daily(), (None, False))
+                self.task.click.assert_called_with(0.974, 0.6, after_sleep=1)
+                self.task.info_set.assert_any_call('current daily progress', '?')
+
+    def run_daily(self, progress, additional_tasks=()):
+        task = self.task
+        task.support_tasks = ['Tacet Suppression', 'Forgery Challenge', 'Simulation Challenge']
+        task.config = {'Which to Farm': 'Forgery Challenge', 'Farm Nightmare Nest for Daily Echo': True,
+                       ADDITIONAL_TASKS: additional_tasks}
+        actions = Mock()
+        for name in ('validate_additional_tasks', 'ensure_main', 'leave_realm_after_login', 'open_daily',
+                     'claim_daily', 'claim_mail', 'sleep', 'claim_battle_pass', 'run_additional_tasks',
+                     'run_task_by_class'):
+            setattr(task, name, getattr(actions, name))
+        task.get_task_by_class = {NightmareNestTask: actions.nest, ForgeryTask: actions.forgery}.__getitem__
+        actions.open_daily.return_value = progress
+        with patch.object(WWOneTimeTask, 'run'), patch('src.task.BaseWWTask.og'):
+            task.run()
+        return actions
+
+    def test_unknown_or_completed_activity_skips_optional_farming_and_keeps_claim_order(self):
+        for ready in (None, True):
+            with self.subTest(ready=ready):
+                actions = self.run_daily((0, ready))
+                self.assertEqual(actions.mock_calls, [
+                    call.validate_additional_tasks(), call.ensure_main(time_out=180), call.leave_realm_after_login(),
+                    call.open_daily(), call.claim_daily(), call.claim_mail(), call.sleep(1),
+                    call.claim_battle_pass(), call.run_additional_tasks(),
+                ])
+
+    def test_unknown_waveplates_skip_stamina_farming(self):
+        actions = self.run_daily((None, False))
+        actions.forgery.farm_forgery.assert_not_called()
+        actions.claim_daily.assert_called_once_with()
+
+    def test_confirmed_incomplete_daily_farms_nest_before_using_remaining_budget(self):
+        actions = self.run_daily((40, False))
+        actions.assert_has_calls([
+            call.nest.run_capture_mode(),
+            call.forgery.farm_forgery(daily=True, used_stamina=40, config=self.task.config),
+            call.sleep(4), call.claim_daily(),
+        ])
+
+    def test_explicit_all_nests_remains_independent_of_unreadable_activity(self):
+        actions = self.run_daily((0, None), [AUTO_FARM_NIGHTMARE_NEST])
+        actions.run_task_by_class.assert_called_once_with(NightmareNestTask)
+        actions.nest.run_capture_mode.assert_not_called()
+        actions.forgery.farm_forgery.assert_not_called()
 
 
 class TestBattlePass(unittest.TestCase):
