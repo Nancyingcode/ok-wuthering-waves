@@ -21,6 +21,17 @@ LOGIN_TEXTS = ["登录", re.compile('Log|点击连接|Click to Connect', re.IGNO
 # 繁体 OCR 自动简化可能把「連線」「連接」转成「联线」「联接」。
 CONNECT_TEXT = re.compile(r'點[擊撃]連線|點擊連接|点击连接|点击联[线接]|Click\s+to\s+Connect', re.IGNORECASE)
 LOGIN_CLICK_SETTLE_TIME = 4  # seconds; keep below AutoLoginTask trigger_interval (5) so triggers don't overlap
+LOGIN_TIMEOUT = 600
+UPDATE_TIMEOUT = 2 * 60 * 60
+UPDATE_PROGRESS = re.compile(
+    r'正在(?:下[载載]|校[验驗]|[验驗][证證]|解[压壓]|更新|编译着色器|編譯著色器)|'
+    r'Downloading|Verifying (?:game files|resources)|Updating resources|Compiling shaders', re.IGNORECASE)
+UPDATE_ERROR = re.compile(
+    r'(?:下[载載]|更新|校[验驗]|[验驗][证證]|网络|網路).{0,12}(?:失[败敗]|错误|錯誤|异常|異常|超[时時])|'
+    r'(?:download|update|verification|network|connection).{0,20}(?:failed|error|timed out)|'
+    r'failed to (?:download|update|verify)', re.IGNORECASE)
+UPDATE_RESTART = re.compile(r'游戏即将重启|遊戲即將重啟|game (?:will|is about to) restart', re.IGNORECASE)
+UPDATE_CONFIRM = re.compile(r'^\s*(?:确认|確認|确定|確定|Confirm|OK)\s*$', re.IGNORECASE)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
 f_white_color = {
     'r': (235, 255),  # Red range
@@ -35,6 +46,42 @@ TEAM_SCREEN_FEATURES = ('team_start_challenge', 'team_close')
 BOOK_SCROLL_X = 0.973
 BOOK_SCROLL_BOTTOM = 0.8806
 BOOK_VISIBLE_ROWS = 4
+
+
+def _handle_login_update(task, texts):
+    # 错误弹窗下仍可能看见下载进度和确认按钮，不能续期或触发重启。
+    if task.find_boxes(texts, match=UPDATE_ERROR):
+        task.login_screen_visible = True
+        task.sleep(3)
+        return True
+    if task.find_boxes(texts, match=UPDATE_RESTART):
+        task.login_screen_visible = True
+        confirm = task.find_boxes(texts, match=UPDATE_CONFIRM)
+        has_unique_confirm = confirm and len(confirm) == 1
+        if not has_unique_confirm or getattr(task, '_restart_confirmed', False):
+            task.sleep(3)
+            return True
+        task.sleep(0.2)
+        task.log_info(task.tr('Game update completed; the game will restart'))
+        if task.click(confirm, after_sleep=60):
+            task._restart_confirmed = True
+            result = task.start_device()
+            task.log_info(task.tr('start_device end {result}').format(result=result))
+            task.sleep(30)
+            task._update_seen = True
+        return True
+
+    task._restart_confirmed = False
+    if progress := task.find_boxes(texts, match=UPDATE_PROGRESS):
+        task.login_screen_visible = True
+        task._update_seen = True
+        now = time.monotonic()
+        if now >= getattr(task, '_next_update_log', 0):
+            logger.info(f'Waiting for game update: {progress[0].name}')
+            task._next_update_log = now + 60
+        task.sleep(3)
+        return True
+    return False
 
 
 class BaseWWTask(BaseTask):
@@ -55,6 +102,8 @@ class BaseWWTask(BaseTask):
 
     @logged_in.setter
     def logged_in(self, value):
+        if value:
+            self._restart_confirmed = False
         og.my_app.logged_in = value
 
     def is_open_world_auto_combat(self):
@@ -729,19 +778,31 @@ class BaseWWTask(BaseTask):
         self.info_set('current task', f'wait main esc={esc}')
         self.login_screen_visible = False
         if not self.logged_in:
-            time_out = 600
-        if not self.wait_until(lambda: self.is_main(esc=esc), time_out=time_out, raise_if_not_found=False):
-            if not self.logged_in:
-                # 嵌套日常共用外层计划任务的执行器，退出策略由外层任务决定。
-                active_task = self.executor.current_task
-                if active_task is not None and active_task.exit_after_task:
-                    # 排队退出，让执行器先记录失败并保存截图。
-                    self.executor.submit(communicate.quit.emit, name='quit after login timeout')
-                if self.login_screen_visible:
-                    raise CannotFindException(self.tr('Timed out on the game login screen.'))
-            raise Exception(self.tr('Please start in game world and in team!'))
-        self.sleep(0.5)
-        self.info_set('current task', f'in main esc={esc}')
+            time_out = LOGIN_TIMEOUT
+        update_deadline = time.monotonic() + UPDATE_TIMEOUT
+        while True:
+            # 进度帧正常结束本轮等待，避免框架记录假超时。卡住的进度条不能无限续期。
+            self._update_seen = False
+            if not self.wait_until(lambda: self.is_main(esc=esc) or self._update_seen,
+                                   time_out=time_out, raise_if_not_found=False):
+                break
+            if not self._update_seen:
+                self.sleep(0.5)
+                self.info_set('current task', f'in main esc={esc}')
+                return
+            time_out = min(LOGIN_TIMEOUT, update_deadline - time.monotonic())
+            if time_out <= 0:
+                break
+
+        if not self.logged_in:
+            # 嵌套日常共用外层计划任务的执行器，退出策略由外层任务决定。
+            active_task = self.executor.current_task
+            if active_task is not None and active_task.exit_after_task:
+                # 排队退出，让执行器先记录失败并保存截图。
+                self.executor.submit(communicate.quit.emit, name='quit after login timeout')
+            if self.login_screen_visible:
+                raise CannotFindException(self.tr('Timed out on the game login screen.'))
+        raise Exception(self.tr('Please start in game world and in team!'))
 
     def is_main(self, esc=True):
         if self.in_team_and_world():
@@ -760,6 +821,7 @@ class BaseWWTask(BaseTask):
 
     def wait_login(self):
         self.login_screen_visible = False
+        self._update_seen = False
         if not self.logged_in:
             if self.in_team_and_world():
                 self.logged_in = True
@@ -770,6 +832,8 @@ class BaseWWTask(BaseTask):
                 self.log_info(self.tr('Close the notice!'))
                 return False
             texts = self.ocr(log=self.debug)
+            if _handle_login_update(self, texts):
+                return False
 
             login_box = self.box_of_screen(0.3, 0.3, 0.7, 0.7, hcenter=True, vcenter=True)
             if login := self.find_boxes(texts,
@@ -781,6 +845,8 @@ class BaseWWTask(BaseTask):
                     # confirm the login button is still there before clicking (#1356)
                     self.sleep(LOGIN_CLICK_SETTLE_TIME)
                     texts = self.ocr(log=self.debug)
+                    if _handle_login_update(self, texts):
+                        return False
                     login = self.find_boxes(texts, boundary=login_box,
                                             match=LOGIN_TEXTS)
                     self.login_screen_visible = bool(login)
@@ -794,14 +860,6 @@ class BaseWWTask(BaseTask):
                 if self.find_boxes(texts, boundary=login_box, match=re.compile("隐私")):
                     self.click(agree, after_sleep=1)
                     self.log_info(self.tr('Click the Agree button!'))
-                return False
-            if self.find_boxes(texts, match=[re.compile("游戏即将重启"), re.compile('遊戲即將重啟')]):
-                self.sleep(0.2)
-                self.log_info(self.tr('Game update completed; the game will restart'))
-                self.click(self.find_boxes(texts, match=["确认", "確認"]), after_sleep=60)
-                result = self.start_device()
-                self.log_info(self.tr('start_device end {result}').format(result=result))
-                self.sleep(30)
                 return False
 
             if start := self.find_boxes(texts, boundary='bottom_right', match=["开始游戏", re.compile("进入游戏")]):
