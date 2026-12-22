@@ -1,3 +1,4 @@
+import sys
 import threading
 import unittest
 import weakref
@@ -6,6 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import cv2
+import numpy as np
 
 from src import globals as globals_module
 from src.globals import Globals
@@ -80,6 +82,50 @@ class TestYoloMemory(unittest.TestCase):
         self.globals._yolo_active = 0
         self.assertFalse(self.globals._yolo_releasing)
         self.assertEqual(self.globals.yolo_detect('next'), 'detected')
+
+
+class TestYoloBackend(unittest.TestCase):
+    def test_missing_runtime_falls_back_with_both_ocr_config_shapes(self):
+        params = {'params': {'use_openvino': False}}
+        for ocr in (params, {'default': params}):
+            fallback = Mock()
+            modules = {'onnxruntime': None, 'src.OpenVinoYolo8Detect': Mock(OpenVinoYolo8Detect=fallback)}
+            with self.subTest(ocr=ocr), patch.dict(sys.modules, modules), \
+                    patch.object(globals_module.og, 'config', {'ocr': ocr}):
+                sys.modules.pop('src.OnnxYolo8Detect', None)
+                instance = Globals(None)
+                self.assertIs(instance.yolo_model, fallback.return_value)
+                self.assertIs(instance.yolo_model, fallback.return_value)
+                fallback.assert_called_once()
+
+    def test_model_load_failure_is_not_retried_on_a_different_backend(self):
+        backend = Mock()
+        backend.OnnxYolo8Detect.side_effect = RuntimeError('invalid weights')
+        with patch.dict(sys.modules, {'src.OnnxYolo8Detect': backend}), \
+                patch.object(globals_module.og, 'config', {'ocr': {'params': {'use_openvino': False}}}):
+            instance = Globals(None)
+            with self.assertRaisesRegex(RuntimeError, 'invalid weights'):
+                instance.yolo_detect('frame')
+            self.assertFalse(instance.yolo_snapshot()['loaded'])
+            self.assertEqual(instance.yolo_snapshot()['active_calls'], 0)
+
+    def test_directml_session_and_float32_input(self):
+        runtime = Mock()
+        runtime.get_available_providers.return_value = ['DmlExecutionProvider', 'CPUExecutionProvider']
+        session = runtime.InferenceSession.return_value
+        session.get_inputs.return_value = [Mock(shape=[1, 3, 8, 8])]
+        session.get_outputs.return_value = [Mock()]
+        with patch.dict(sys.modules, {'onnxruntime': runtime}):
+            sys.modules.pop('src.OnnxYolo8Detect', None)
+            from src.OnnxYolo8Detect import OnnxYolo8Detect
+            with patch.object(globals_module.og, 'use_dml', True, create=True):
+                model = OnnxYolo8Detect(model_h=8, model_w=8)
+            options = runtime.InferenceSession.call_args.kwargs['sess_options']
+            self.assertIs(options.enable_mem_pattern, False)
+            self.assertIs(options.execution_mode, runtime.ExecutionMode.ORT_SEQUENTIAL)
+            data, _ = model._preprocess(np.full((8, 8, 3), (0, 127, 255), dtype=np.uint8))
+            self.assertEqual(data.dtype, np.float32)
+            np.testing.assert_allclose(data[0, :, 0, 0], [1, 127 / 255, 0])
 
 
 class TestYoloNative(unittest.TestCase):
