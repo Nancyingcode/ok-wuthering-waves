@@ -2556,3 +2556,18 @@ msgstr "Ejecuta Python local de confianza del equipo desde Código de personaje.
 
 msgid "Cannot confirm whether the first daily task is claimable"
 msgstr "No se puede confirmar si hay puntos para recoger en la primera tarea diaria"
+
+msgid "Timed out on the game login screen."
+msgstr "Se agotó el tiempo de espera en la pantalla de inicio de sesión del juego."
+
+msgid "Nightmare Nest retry limit reached. Skipping this nest for this run."
+msgstr "Se alcanzó el límite de reintentos. Se omitirá este nido de pesadilla en esta ejecución."
+
+msgid "Battle Pass page not detected. Skipping rewards."
+msgstr "No se detectó la página del pase de batalla. Se omitirá la recogida de recompensas."
+
+msgid "Failed to open ESC menu"
+msgstr "No se pudo abrir el menú de ESC."
+
+msgid "Failed to confirm logout"
+msgstr "No se pudo confirmar el cierre de sesión."

@@ -2574,3 +2574,18 @@ msgstr "캐릭터 코드에서 이 팀의 신뢰할 수 있는 로컬 Python을 
 
 msgid "Cannot confirm whether the first daily task is claimable"
 msgstr "첫 번째 일일 임무의 포인트 수령 가능 여부를 확인할 수 없습니다"
+
+msgid "Timed out on the game login screen."
+msgstr "게임 로그인 화면에서 대기 시간이 초과되었습니다."
+
+msgid "Nightmare Nest retry limit reached. Skipping this nest for this run."
+msgstr "악몽의 둥지 재시도 횟수를 초과했습니다. 이번에는 이 둥지를 건너뜁니다."
+
+msgid "Battle Pass page not detected. Skipping rewards."
+msgstr "선약 방송국 화면을 확인할 수 없어 보상 수령을 건너뜁니다."
+
+msgid "Failed to open ESC menu"
+msgstr "ESC 메뉴를 열지 못했습니다."
+
+msgid "Failed to confirm logout"
+msgstr "로그아웃을 확인하지 못했습니다."
