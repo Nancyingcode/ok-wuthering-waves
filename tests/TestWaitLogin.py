@@ -1,5 +1,10 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
+from ok import Box, CannotFindException
+from ok.core.events import communicate
+from src.Labels import Labels
 from src.task.BaseWWTask import BaseWWTask, LOGIN_CLICK_SETTLE_TIME, LOGIN_TEXTS
 
 
@@ -76,6 +81,7 @@ class TestWaitLogin(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual(task.clicked, [])
         self.assertEqual(task.slept, [LOGIN_CLICK_SETTLE_TIME])
+        self.assertFalse(task.login_screen_visible)
 
     def test_persistent_login_button_is_clicked(self):
         # No saved credentials: the login button stays, so it must be clicked.
@@ -85,6 +91,7 @@ class TestWaitLogin(unittest.TestCase):
 
         self.assertFalse(result)
         self.assertEqual(task.clicked, [['Log In']])
+        self.assertTrue(task.login_screen_visible)
 
     def test_no_click_and_no_settle_when_phone_login_is_already_shown(self):
         # +86 phone login present on the first frame: the pre-existing guard
@@ -96,6 +103,7 @@ class TestWaitLogin(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual(task.clicked, [])
         self.assertEqual(task.slept, [])
+        self.assertTrue(task.login_screen_visible)
 
     def test_no_click_when_phone_login_appears_after_settle(self):
         # CN phone-number login screen (+86) must never be auto clicked,
@@ -107,6 +115,79 @@ class TestWaitLogin(unittest.TestCase):
 
         self.assertFalse(result)
         self.assertEqual(task.clicked, [])
+
+    def switch_screen(self, text, top=950):
+        # Synthetic OCR at 1920x1080. Keep the real team checks, region filtering and text matching.
+        task = FakeLoginTask(frames=[[Box(880, top, 160, 32, name=text)]])
+        task.in_team = lambda: BaseWWTask.in_team(task)
+        task.in_team_and_world = lambda: BaseWWTask.in_team_and_world(task)
+        task.find_one = lambda label, **kwargs: True if label == Labels.switch_account else None
+        task.executor = SimpleNamespace(method=SimpleNamespace(width=1920, height=1080))
+        task.out_of_ratio = lambda: False
+        task.get_box_by_name = lambda name: Box(1400, 780, 520, 300, name=name)
+        task.box_of_screen = BaseWWTask.box_of_screen.__get__(task)
+        task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+        task.wait_login = lambda: BaseWWTask.wait_login(task)
+        task.click_relative = Mock()
+        task.back = Mock()
+        return task
+
+    def test_switch_account_needs_a_lower_connect_prompt(self):
+        for text, top in [('side ui', 950), ('點擊連線', 110), ('点击联线', 110)]:
+            with self.subTest(text=text, top=top):
+                task = self.switch_screen(text, top)
+                self.assertFalse(task.wait_login())
+                task.click_relative.assert_not_called()
+                self.assertFalse(task.login_screen_visible)
+                self.assertFalse(task.logged_in)
+
+    def test_simplified_connect_prompt_still_requires_account_icon(self):
+        task = self.switch_screen('点击联线')
+        task.find_one = lambda *args, **kwargs: None
+        self.assertFalse(task.wait_login())
+        task.click_relative.assert_not_called()
+        self.assertFalse(task.login_screen_visible)
+
+    def test_connect_screen_retries_without_pressing_escape(self):
+        # OpenCC 在个人版中是可选依赖，直接覆盖 OCR 简化前后的文本。
+        for prompt in ('点击连接', '點撃連線', '點擊連線', '點擊連接', '点击联线', '点击联接', 'Click to Connect'):
+            with self.subTest(prompt=prompt):
+                task = self.switch_screen(prompt)
+                self.assertFalse(BaseWWTask.is_main(task))
+                self.assertTrue(task.login_screen_visible)
+                task.click_relative.assert_called_once_with(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                task.back.assert_not_called()
+
+    def test_login_timeout_only_queues_exit_for_exit_after_task(self):
+        for exit_after in (True, False, None):
+            with self.subTest(exit_after=exit_after):
+                executor = Mock()
+                executor.current_task = None if exit_after is None else SimpleNamespace(exit_after_task=exit_after)
+                task = SimpleNamespace(tr=str, info_set=Mock(), executor=executor, logged_in=False)
+
+                def wait_for_world(*args, **kwargs):
+                    task.login_screen_visible = True
+                    return False
+
+                task.wait_until = Mock(side_effect=wait_for_world)
+                with self.assertRaisesRegex(CannotFindException, 'Timed out on the game login screen'):
+                    BaseWWTask.ensure_main(task)
+
+                if exit_after:
+                    task.executor.submit.assert_called_once_with(communicate.quit.emit, name='quit after login timeout')
+                else:
+                    task.executor.submit.assert_not_called()
+
+    def test_world_timeout_after_login_does_not_queue_exit(self):
+        task = SimpleNamespace(tr=str, info_set=Mock(), executor=Mock(), logged_in=True,
+                               login_screen_visible=True, wait_until=Mock(return_value=False))
+        task.executor.current_task.exit_after_task = True
+
+        with self.assertRaisesRegex(Exception, 'Please start in game world and in team'):
+            BaseWWTask.ensure_main(task)
+
+        self.assertFalse(task.login_screen_visible)
+        task.executor.submit.assert_not_called()
 
 
 if __name__ == "__main__":
