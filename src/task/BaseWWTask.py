@@ -21,6 +21,7 @@ LOGIN_TEXTS = ["登录", re.compile('Log|点击连接|Click to Connect', re.IGNO
 # 繁体 OCR 自动简化可能把「連線」「連接」转成「联线」「联接」。
 CONNECT_TEXT = re.compile(r'點[擊撃]連線|點擊連接|点击连接|点击联[线接]|Click\s+to\s+Connect', re.IGNORECASE)
 LOGIN_CLICK_SETTLE_TIME = 4  # seconds; keep below AutoLoginTask trigger_interval (5) so triggers don't overlap
+RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
 f_white_color = {
     'r': (235, 255),  # Red range
     'g': (235, 255),  # Green range
