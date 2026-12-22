@@ -763,6 +763,11 @@ class BaseCombatTask(CombatCheck):
             if lowest_buff_remaining:
                 return lowest_buff_remaining
 
+        if self._support_chain_limit_reached(current_char):
+            main_dps = [char for char in candidates if char.is_main_dps]
+            if main_dps:
+                return self._oldest_switch_target(main_dps)
+
         unbuffed_non_main = self._unbuffed_non_main_target(current_char, candidates)
         if unbuffed_non_main:
             return unbuffed_non_main
@@ -773,6 +778,22 @@ class BaseCombatTask(CombatCheck):
                 return self._oldest_switch_target(main_dps)
 
         return self._switch_rule_3_target(candidates)
+
+    def _support_chain_limit_reached(self, current_char):
+        """True when a support was itself reached by a support-to-support switch without intro.
+
+        Supports only count as buffed after leaving with full concerto. When they keep
+        leaving early, unbuffed supports would hand the field to each other and the
+        main DPS never gets a turn, so allow one such hand-off and then return.
+        """
+        return (not current_char.is_main_dps
+                and getattr(self, 'support_chain_without_intro', 0) >= MAX_SUPPORT_CHAIN_WITHOUT_INTRO)
+
+    def _record_switch_chain(self, current_char, switch_to, has_intro):
+        if has_intro or current_char.is_main_dps or switch_to.is_main_dps:
+            self.support_chain_without_intro = 0
+        else:
+            self.support_chain_without_intro = getattr(self, 'support_chain_without_intro', 0) + 1
 
     def _choose_switch_target(self, current_char, has_intro, target_low_con=False):
         planned_target = planned_switch_target(self, current_char)
@@ -828,8 +849,11 @@ class BaseCombatTask(CombatCheck):
         if candidates_without_switch_cd:
             candidates = candidates_without_switch_cd
 
+        chain_limited = self._support_chain_limit_reached(current_char)
         target = self._choose_switch_target_by_buff_time(current_char, candidates)
-        if target != current_char and not target.is_main_dps and not target.has_buff():
+        if chain_limited and target.is_main_dps:
+            reason = 'support_chain_limit_return_to_main_dps'
+        elif target != current_char and not target.is_main_dps and not target.has_buff():
             reason = f'unbuffed_{target.char_type.value.lower()}'
         elif current_char.is_main_dps and not target.is_main_dps:
             reason = 'lowest_support_buff_remaining'
@@ -938,6 +962,7 @@ class BaseCombatTask(CombatCheck):
                 current_char.switch_out(con_full=has_intro)
                 switch_to.is_current_char = True
                 switch_to.last_switch_in_time = time.time()
+                self._record_switch_chain(current_char, switch_to, has_intro)
                 if has_intro:
                     current_time = time.time()
                     self.add_freeze_duration(current_time, switch_to.intro_motion_freeze_duration, -100)
@@ -1139,6 +1164,7 @@ class BaseCombatTask(CombatCheck):
                 else:
                     char.is_current_char = False
         self.combat_start = time.time()
+        self.support_chain_without_intro = 0
         if len(self.chars) >= 2:
             if self._char_identity(self.chars) != previous_char_identity:
                 translated_names = []
@@ -1442,6 +1468,7 @@ def _con_color_hue(color_range):
 
 
 con_hues = [_con_color_hue(color_range) for color_range in con_colors]  # OpenCV hue (0-179) per element
+MAX_SUPPORT_CHAIN_WITHOUT_INTRO = 1  # support-to-support switches without intro before returning to main DPS
 CON_RING_INNER_RATIO = 0.35119  # ring band radius as a fraction of the con box height
 CON_RING_OUTER_RATIO = 0.42261
 CON_ANGLE_BINS = 72  # 5 degrees per bin
