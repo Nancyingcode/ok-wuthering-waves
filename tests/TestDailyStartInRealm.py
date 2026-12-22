@@ -70,9 +70,10 @@ class TestDailyStartInRealm(unittest.TestCase):
         task.open_daily = order.open_daily
         order.open_daily.side_effect = RuntimeError('stop here')
 
-        with patch.object(WWOneTimeTask, 'run'):
+        with patch.object(WWOneTimeTask, 'run'), patch('src.task.BaseWWTask.og') as runtime:
             with self.assertRaisesRegex(RuntimeError, 'stop here'):
                 task.run()
+            self.assertIs(runtime.my_app.logged_in, False)
 
         self.assertEqual(order.mock_calls, [
             call.ensure_main(time_out=180), call.leave_realm_after_login(), call.open_daily(),
