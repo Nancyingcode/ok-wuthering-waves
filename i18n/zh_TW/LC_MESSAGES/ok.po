@@ -2724,3 +2724,9 @@ msgstr "無法確認日常活躍度，略過依活躍度補刷的任務。"
 
 msgid "Could not confirm Waveplates used. Skipping stamina farming."
 msgstr "無法確認已消耗的結晶波片，略過體力刷取。"
+
+msgid "Alternate Substats"
+msgstr "備選有效詞條"
+
+msgid "Optional second group. Either group must meet the same rules on its own."
+msgstr "可選的第二組有效詞條。兩組分別判斷，任一組達標即可保留。"

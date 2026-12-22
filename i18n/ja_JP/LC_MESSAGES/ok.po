@@ -2598,3 +2598,9 @@ msgstr "デイリー活躍度を確認できないため、活躍度を補う周
 
 msgid "Could not confirm Waveplates used. Skipping stamina farming."
 msgstr "消費済みの結晶波長板を確認できないため、スタミナ消費をスキップします。"
+
+msgid "Alternate Substats"
+msgstr "代替サブステータス"
+
+msgid "Optional second group. Either group must meet the same rules on its own."
+msgstr "任意の第2グループです。どちらかのグループが単独で同じ条件を満たせば残します。"

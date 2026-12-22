@@ -2583,3 +2583,9 @@ msgstr "No se pudo confirmar la actividad diaria. Se omitirán las tareas para c
 
 msgid "Could not confirm Waveplates used. Skipping stamina farming."
 msgstr "No se pudo confirmar cuántas placas de onda se usaron. Se omitirán las tareas que consumen energía."
+
+msgid "Alternate Substats"
+msgstr "Atributos secundarios alternativos"
+
+msgid "Optional second group. Either group must meet the same rules on its own."
+msgstr "Segundo grupo opcional. Se conserva si cualquiera de los grupos cumple por sí solo los mismos requisitos."
