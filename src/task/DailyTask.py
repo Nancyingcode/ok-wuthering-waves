@@ -2,6 +2,7 @@ import re
 
 
 from ok import Logger, TaskDisabledException
+from src.Labels import Labels
 from src.task.BaseWWTask import number_re
 from src.task.FarmEchoTask import FarmEchoTask
 from src.task.ForgeryTask import ForgeryTask
@@ -80,6 +81,7 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         WWOneTimeTask.run(self)
         self.logged_in = False
         self.ensure_main(time_out=180)
+        self.leave_realm_after_login()
 
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
         condition1 = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
@@ -154,6 +156,22 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
                     )
                 )
         return True
+
+    def leave_realm_after_login(self, time_out=20):
+        # 重登时退出副本弹窗可能遮住副本图标，但队伍 HUD 仍会让 ensure_main 提前成功。
+        def in_open_world():
+            if self.in_world():
+                return True
+            if self.find_one([Labels.confirm_btn_hcenter_vcenter, Labels.confirm_btn_highlight_hcenter_vcenter]):
+                self.log_info('a dialog covers the HUD after login, closing it')
+                self.back(after_sleep=2)
+            elif self.in_realm():
+                self.log_info('Daily Task started inside a realm, leaving it first')
+                self.esc_world_confirm()
+            return False
+
+        if not self.wait_until(in_open_world, time_out=time_out, raise_if_not_found=False) and not self.in_world():
+            self.log_info('world icon not found after login, continuing')
 
     def run_additional_tasks(self):
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
