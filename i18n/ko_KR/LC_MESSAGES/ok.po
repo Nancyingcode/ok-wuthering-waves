@@ -2607,3 +2607,9 @@ msgstr "대체 부옵션"
 
 msgid "Optional second group. Either group must meet the same rules on its own."
 msgstr "선택 사항인 두 번째 그룹입니다. 두 그룹 중 하나가 같은 조건을 단독으로 충족하면 보관합니다."
+
+msgid "Claim Free Event Gifts"
+msgstr "무료 이벤트 선물 받기"
+
+msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
+msgstr "일일 임무를 시작할 때 무료 출석 보상과 이벤트 선물을 받습니다. 우편은 기존 순서대로 수령합니다."

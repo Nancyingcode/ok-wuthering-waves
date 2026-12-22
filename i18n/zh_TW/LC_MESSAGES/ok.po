@@ -2730,3 +2730,9 @@ msgstr "備選有效詞條"
 
 msgid "Optional second group. Either group must meet the same rules on its own."
 msgstr "可選的第二組有效詞條。兩組分別判斷，任一組達標即可保留。"
+
+msgid "Claim Free Event Gifts"
+msgstr "領取免費活動贈禮"
+
+msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
+msgstr "每日任務開始時領取免費簽到獎勵和活動贈禮。郵件仍依原流程領取。"

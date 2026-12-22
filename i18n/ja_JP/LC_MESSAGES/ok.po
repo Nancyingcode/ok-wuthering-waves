@@ -2604,3 +2604,9 @@ msgstr "代替サブステータス"
 
 msgid "Optional second group. Either group must meet the same rules on its own."
 msgstr "任意の第2グループです。どちらかのグループが単独で同じ条件を満たせば残します。"
+
+msgid "Claim Free Event Gifts"
+msgstr "無料のイベントギフトを受け取る"
+
+msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
+msgstr "デイリー任務の開始時に無料のログイン報酬とイベントギフトを受け取ります。メールは通常どおり受け取ります。"

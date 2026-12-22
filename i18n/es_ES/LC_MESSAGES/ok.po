@@ -2589,3 +2589,9 @@ msgstr "Atributos secundarios alternativos"
 
 msgid "Optional second group. Either group must meet the same rules on its own."
 msgstr "Segundo grupo opcional. Se conserva si cualquiera de los grupos cumple por sí solo los mismos requisitos."
+
+msgid "Claim Free Event Gifts"
+msgstr "Recoger regalos gratuitos de eventos"
+
+msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
+msgstr "Recoge las recompensas gratuitas de inicio de sesión y los regalos gratuitos de eventos al iniciar la tarea diaria. El correo se recoge en el orden habitual."
