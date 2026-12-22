@@ -1,11 +1,13 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from ok import Box, CannotFindException
+from ok import Box, CannotFindException, find_boxes_by_name
 from ok.core.events import communicate
+from ok.task.TaskExecutor import TaskExecutor
+from ok.task.exceptions import TaskDisabledException
 from src.Labels import Labels
-from src.task.BaseWWTask import BaseWWTask, LOGIN_CLICK_SETTLE_TIME, LOGIN_TEXTS
+from src.task.BaseWWTask import BaseWWTask, LOGIN_CLICK_SETTLE_TIME, LOGIN_TEXTS, LOGIN_TIMEOUT
 
 
 class TextBox:
@@ -27,6 +29,8 @@ class FakeLoginTask:
         self.debug = False
         self.clicked = []
         self.slept = []
+        self.start_device = Mock()
+        self.back = Mock()
 
     def in_team_and_world(self):
         return False
@@ -51,10 +55,11 @@ class FakeLoginTask:
                     if 'log' in b.name.lower() or '登录' in b.name or '登入' in b.name] or None
         if match == "+86":
             return [b for b in texts if '+86' in b.name] or None
-        return None
+        return find_boxes_by_name(texts, match) if match else None
 
     def click(self, target, after_sleep=0):
         self.clicked.append([b.name for b in target])
+        return True
 
     def sleep(self, timeout):
         self.slept.append(timeout)
@@ -70,6 +75,124 @@ class FakeLoginTask:
 
 
 class TestWaitLogin(unittest.TestCase):
+
+    def timed_login(self, frames):
+        # 保留 2.0.22 的真实等待和超时日志逻辑，用虚拟时钟模拟长时间更新。
+        task = FakeLoginTask(frames)
+        task.info_set = Mock()
+        task.is_main = lambda esc: BaseWWTask.is_main(task, esc)
+        task.wait_login = lambda: BaseWWTask.wait_login(task)
+        task.in_realm = lambda: False
+        task.in_team_and_world = lambda: not task.frames
+        task.executor = Mock()
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.wait_until_settle_time = 0
+        task.executor.current_task.exit_after_task = True
+        task.wait_until = lambda *args, **kwargs: TaskExecutor.wait_condition(task.executor, *args, **kwargs)
+        self.now = 0
+
+        def advance():
+            self.now += 120
+
+        task.executor.next_frame.side_effect = advance
+        clock = Mock()
+        clock.time.side_effect = clock.monotonic.side_effect = lambda: self.now
+        self.enterContext(patch('ok.task.TaskExecutor.time', clock))
+        self.enterContext(patch('src.task.BaseWWTask.time', clock))
+        return task
+
+    def test_update_blocks_escape_and_login_even_after_settle(self):
+        for text in ('正在下载：6.03M/12.01M', '正在下載', 'Verifying game files', '正在解压',
+                     '正在编译着色器 3%', '正在編譯著色器', 'Compiling shaders'):
+            with self.subTest(text=text):
+                login = TextBox('Log In')
+                progress = [TextBox(text), login]
+                task = FakeLoginTask([[login], progress, progress])
+                task.wait_login = lambda: BaseWWTask.wait_login(task)
+                for _ in range(2):
+                    self.assertFalse(BaseWWTask.is_main(task))
+                    self.assertTrue(task.login_screen_visible)
+                self.assertFalse(task.clicked)
+                task.back.assert_not_called()
+
+    def test_restart_requires_unique_confirm_and_runs_once_per_dialog(self):
+        dialog = TextBox('更新完成，游戏即将重启。')
+        confirm = TextBox('确认')
+        ready = [dialog, confirm, TextBox('正在下载：11.06G/11.06G')]
+        task = FakeLoginTask([[dialog], [dialog, TextBox('确认登录')], [dialog, confirm, TextBox('OK')], ready, ready])
+        for _ in range(3):
+            self.assertFalse(BaseWWTask.wait_login(task))
+            self.assertTrue(task.login_screen_visible)
+            self.assertFalse(task.clicked)
+            task.start_device.assert_not_called()
+        for _ in range(2):
+            self.assertFalse(BaseWWTask.wait_login(task))
+        self.assertEqual(task.clicked, [['确认']])
+        task.start_device.assert_called_once_with()
+
+    def test_failed_confirmation_does_not_start_device(self):
+        task = FakeLoginTask([[TextBox('The game will restart'), TextBox('Confirm')]])
+        task.click = Mock(return_value=False)
+        self.assertFalse(BaseWWTask.wait_login(task))
+        task.click.assert_called_once()
+        task.start_device.assert_not_called()
+
+    def test_long_update_then_login_without_timeout_log(self):
+        progress = [TextBox('Downloading resources')]
+        phone = [TextBox('登录'), TextBox('+86 手机号')]
+        task = self.timed_login([progress] * 8 + [[TextBox('遊戲即將重啟'), TextBox('確認')]] + [phone] * 4)
+        with patch('ok.task.TaskExecutor.logger') as logger:
+            BaseWWTask.ensure_main(task)
+        self.assertGreater(self.now, LOGIN_TIMEOUT)
+        self.assertTrue(task.logged_in)
+        self.assertEqual(task.clicked, [['確認']])
+        task.start_device.assert_called_once_with()
+        task.executor.submit.assert_not_called()
+        self.assertNotIn('timeout', str(logger.info.call_args_list))
+
+    def test_update_error_over_progress_and_restart_does_not_renew_login(self):
+        progress = [TextBox('Downloading resources')]
+        failed = [*progress, TextBox('Download failed'), TextBox('The game will restart'), TextBox('OK')]
+        task = self.timed_login([progress] + [failed] * 10)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.ensure_main(task)
+        self.assertTrue(task.frames)
+        self.assertFalse(task.clicked)
+        task.start_device.assert_not_called()
+        task.back.assert_not_called()
+        task.executor.submit.assert_called_once_with(communicate.quit.emit, name='quit after login timeout')
+
+    def test_stuck_update_stops_after_two_hours(self):
+        task = self.timed_login([[TextBox('正在校验')]] * 65)
+        with self.assertRaisesRegex(CannotFindException, 'Timed out on the game login screen'):
+            BaseWWTask.ensure_main(task)
+        self.assertEqual(self.now, 2 * 60 * 60)
+        task.executor.submit.assert_called_once_with(communicate.quit.emit, name='quit after login timeout')
+
+    def test_network_error_does_not_renew_download_or_click_login(self):
+        failed = [TextBox('正在下載'), TextBox('網路連接異常'), TextBox('登入')]
+        task = self.timed_login([failed] * 10)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.ensure_main(task)
+        self.assertTrue(task.frames)
+        self.assertFalse(task.clicked)
+        task.back.assert_not_called()
+
+    def test_stale_update_does_not_extend_ordinary_login(self):
+        phone = [TextBox('登录'), TextBox('+86 手机号')]
+        task = self.timed_login([[TextBox('正在下载')]] + [phone] * 10)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.ensure_main(task)
+        self.assertLessEqual(self.now, LOGIN_TIMEOUT + 2 * 120)
+        self.assertFalse(task.clicked)
+
+    def test_update_wait_remains_cancellable(self):
+        task = self.timed_login([[TextBox('正在下载')]] * 3)
+        task.executor.next_frame.side_effect = [None, TaskDisabledException()]
+        with self.assertRaises(TaskDisabledException):
+            BaseWWTask.ensure_main(task)
+        task.executor.submit.assert_not_called()
+        self.assertFalse(task.clicked)
 
     def test_transient_login_button_is_not_clicked(self):
         # Global server auto login: the login button disappears by itself,
