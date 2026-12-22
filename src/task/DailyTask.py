@@ -2,6 +2,7 @@ import re
 
 
 from ok import Logger, TaskDisabledException
+from src.Labels import Labels
 from src.task.BaseWWTask import number_re
 from src.task.FarmEchoTask import FarmEchoTask
 from src.task.ForgeryTask import ForgeryTask
@@ -15,6 +16,12 @@ from src.task.BaseCombatTask import BaseCombatTask
 
 logger = Logger.get_logger(__name__)
 
+BATTLE_PASS_UNLOCK = re.compile(r'^(?:立即解[锁鎖]|Unlock Now)$', re.I)
+BATTLE_PASS_CONFIRM = re.compile(r'^(?:确定|確定|Confirm|OK)$', re.I)
+BATTLE_PASS_UNSAFE_DIALOG = re.compile(
+    r'取消|解[锁鎖][确確][认認]|[确確][认認定](?:购买|購買|解[锁鎖])|消耗星[声聲]|cancel|confirm (?:purchase|unlock)', re.I)
+REWARD_POPUP = re.compile(r'^(?:获得|獲得|获得物品|獲得物品|获得奖励|獲得獎勵|Items Obtained|Rewards Obtained)$', re.I)
+GIFT_RESTRICTIONS = re.compile(r'购买|購買|消耗|充值|自选|自選|兑换|兌換|purchase|spend|select one|exchange', re.I)
 CHECK_WEEKLY_GARDEN = 'Check Weekly Garden'
 AUTO_FARM_NIGHTMARE_NEST = 'Auto Farm all Nightmare Nest'
 MERGE_ECHO_IF_DISCARDED_OVER_1000 = 'Merge Echo If discarded > 1000'
@@ -80,6 +87,7 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         WWOneTimeTask.run(self)
         self.logged_in = False
         self.ensure_main(time_out=180)
+        self.leave_realm_after_login()
 
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
         condition1 = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
@@ -155,6 +163,22 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
                 )
         return True
 
+    def leave_realm_after_login(self, time_out=20):
+        # 重登时退出副本弹窗可能遮住副本图标，但队伍 HUD 仍会让 ensure_main 提前成功。
+        def in_open_world():
+            if self.in_world():
+                return True
+            if self.find_one([Labels.confirm_btn_hcenter_vcenter, Labels.confirm_btn_highlight_hcenter_vcenter]):
+                self.log_info('a dialog covers the HUD after login, closing it')
+                self.back(after_sleep=2)
+            elif self.in_realm():
+                self.log_info('Daily Task started inside a realm, leaving it first')
+                self.esc_world_confirm()
+            return False
+
+        if not self.wait_until(in_open_world, time_out=time_out, raise_if_not_found=False) and not self.in_world():
+            self.log_info('world icon not found after login, continuing')
+
     def run_additional_tasks(self):
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
         if CHECK_WEEKLY_GARDEN in additional_tasks:
@@ -200,23 +224,79 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         finally:
             merge_echo_task.notify_if_not_enough = old_notify_if_not_enough
 
+    def battle_pass_open(self):
+        if self.in_team()[0] or self.in_world():
+            return False
+        return bool(self.ocr(0.2, 0.13, 0.32, 0.22, match=re.compile(r'\d+')))
+
+    def _open_battle_pass(self):
+        try:
+            self.send_key_down('alt')
+            self.sleep(0.05)
+            self.click_relative(0.86, 0.05)
+        finally:
+            self.send_key_up('alt')
+        return self._wait_for_battle_pass_rewards(allow_confirm=False)
+
+    def _battle_pass_dialog(self):
+        # 底层经验数字可能透过弹窗被识别。保留异常弹窗的标志，禁止回退到坐标领取。
+        texts = self.ocr(0.16, 0.18, 0.84, 0.96, threshold=0.8)
+        # 任务描述本身也可能含有“消耗”，仅在确认奖励时才检查全部消费词。
+        markers = (REWARD_POPUP, BATTLE_PASS_UNLOCK, BATTLE_PASS_CONFIRM, BATTLE_PASS_UNSAFE_DIALOG)
+        if any(pattern.search(box.name) for box in texts for pattern in markers):
+            return texts
+        return []
+
+    def _battle_pass_reward_confirm(self, texts):
+        # 付费解锁与免费确认在同一行，只接受同一帧中标题和两个按钮都唯一且位置正确的组合。
+        if any(GIFT_RESTRICTIONS.search(box.name) or BATTLE_PASS_UNSAFE_DIALOG.search(box.name) for box in texts):
+            return None
+        title = self.find_boxes(texts, match=REWARD_POPUP)
+        unlock = self.find_boxes(texts, match=BATTLE_PASS_UNLOCK)
+        confirm = self.find_boxes(texts, match=BATTLE_PASS_CONFIRM)
+        if len(title) != 1 or len(unlock) != 1 or len(confirm) != 1:
+            return None
+        if not self.find_boxes(title, boundary=self.box_of_screen(0.35, 0.19, 0.65, 0.34)):
+            return None
+        if not self.find_boxes(unlock, boundary=self.box_of_screen(0.21, 0.85, 0.46, 0.96)):
+            return None
+        if self.find_boxes(confirm, boundary=self.box_of_screen(0.54, 0.85, 0.79, 0.96)):
+            return confirm[0]
+
+    def _wait_for_battle_pass_rewards(self, allow_confirm=True):
+        confirmed = False
+
+        def page_ready():
+            nonlocal confirmed
+            dialog = self._battle_pass_dialog()
+            if not dialog:
+                return self.battle_pass_open()
+            # 回执可能延迟多帧，每次领取最多确认一次，直到电台页重新稳定。
+            if allow_confirm and not confirmed:
+                if button := self._battle_pass_reward_confirm(dialog):
+                    self.click(button, after_sleep=0.5)
+                    confirmed = True
+            return False
+
+        return self.wait_until(page_ready, time_out=10, settle_time=1, raise_if_not_found=False)
+
     def claim_battle_pass(self):
         self.log_info(self.tr('battle pass'))
-        self.send_key_down('alt')
-        self.sleep(0.05)
-        self.click_relative(0.86, 0.05)
-        self.send_key_up('alt')
-        if not self.wait_ocr(0.2, 0.13, 0.32, 0.22, match=re.compile(r'\d+'), settle_time=1, raise_if_not_found=False):
-            self.log_error(self.tr('can not battle pass, maybe ended'))
-        else:
+        opened = self._open_battle_pass()
+        if opened:
             self.click_relative(0.04, 0.3, after_sleep=1)
+            opened = not self._battle_pass_dialog()
+        if opened:
             self.click_relative(0.68, 0.91, hcenter=True, after_sleep=3)
             self.click_relative(0.04, 0.17, after_sleep=2)
+            opened = self._wait_for_battle_pass_rewards()
+        if opened:
             self.click_relative(0.68, 0.91, hcenter=True, after_sleep=2)
-            self.wait_ocr(0.2, 0.13, 0.32, 0.22, match=re.compile(r'\d+'),
-                          post_action=lambda: self.click(0.68, 0.91, after_sleep=1), settle_time=1,
-                          raise_if_not_found=False)
+            opened = self._wait_for_battle_pass_rewards()
+        if not opened:
+            self.log_warning(self.tr('Battle Pass page not detected. Skipping rewards.'))
         self.ensure_main()
+        return bool(opened)
 
     def open_daily(self):
         self.log_info(self.tr('open_daily'))
