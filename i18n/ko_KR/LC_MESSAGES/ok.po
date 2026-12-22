@@ -2589,3 +2589,15 @@ msgstr "ESC 메뉴를 열지 못했습니다."
 
 msgid "Failed to confirm logout"
 msgstr "로그아웃을 확인하지 못했습니다."
+
+msgid "Could not verify the Rechallenge button. Stopped."
+msgstr "재도전 버튼을 확인할 수 없어 중지했습니다."
+
+msgid "Rechallenge did not finish loading. Stopped."
+msgstr "재도전 로딩이 완료되지 않아 중지했습니다."
+
+msgid "Could not confirm daily activity. Skipping activity-based farming."
+msgstr "일일 활약도를 확인할 수 없어 활약도 보충을 위한 반복 전투를 건너뜁니다."
+
+msgid "Could not confirm Waveplates used. Skipping stamina farming."
+msgstr "사용한 결정 웨이브 플레이트 수량을 확인할 수 없어 스태미나 소모를 건너뜁니다."

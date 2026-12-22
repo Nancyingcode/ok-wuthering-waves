@@ -2586,3 +2586,15 @@ msgstr "ESCメニューを開けませんでした。"
 
 msgid "Failed to confirm logout"
 msgstr "ログアウトを確認できませんでした。"
+
+msgid "Could not verify the Rechallenge button. Stopped."
+msgstr "再挑戦ボタンを確認できなかったため停止しました。"
+
+msgid "Rechallenge did not finish loading. Stopped."
+msgstr "再挑戦の読み込みが完了しなかったため停止しました。"
+
+msgid "Could not confirm daily activity. Skipping activity-based farming."
+msgstr "デイリー活躍度を確認できないため、活躍度を補う周回をスキップします。"
+
+msgid "Could not confirm Waveplates used. Skipping stamina farming."
+msgstr "消費済みの結晶波長板を確認できないため、スタミナ消費をスキップします。"

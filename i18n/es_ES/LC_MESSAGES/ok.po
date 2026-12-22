@@ -2571,3 +2571,15 @@ msgstr "No se pudo abrir el menú de ESC."
 
 msgid "Failed to confirm logout"
 msgstr "No se pudo confirmar el cierre de sesión."
+
+msgid "Could not verify the Rechallenge button. Stopped."
+msgstr "No se pudo verificar el botón para volver a desafiar. Tarea detenida."
+
+msgid "Rechallenge did not finish loading. Stopped."
+msgstr "La carga del nuevo desafío tardó demasiado. Tarea detenida."
+
+msgid "Could not confirm daily activity. Skipping activity-based farming."
+msgstr "No se pudo confirmar la actividad diaria. Se omitirán las tareas para completarla."
+
+msgid "Could not confirm Waveplates used. Skipping stamina farming."
+msgstr "No se pudo confirmar cuántas placas de onda se usaron. Se omitirán las tareas que consumen energía."

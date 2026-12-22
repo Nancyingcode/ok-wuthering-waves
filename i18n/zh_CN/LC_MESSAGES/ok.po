@@ -2634,3 +2634,15 @@ msgstr "未能打开 ESC 菜单。"
 
 msgid "Failed to confirm logout"
 msgstr "未能确认退出登录。"
+
+msgid "Could not verify the Rechallenge button. Stopped."
+msgstr "未能确认「重新挑战」按钮，已停止。"
+
+msgid "Rechallenge did not finish loading. Stopped."
+msgstr "重新挑战加载超时，已停止。"
+
+msgid "Could not confirm daily activity. Skipping activity-based farming."
+msgstr "无法确认日常活跃度，跳过按活跃度补刷的任务。"
+
+msgid "Could not confirm Waveplates used. Skipping stamina farming."
+msgstr "无法确认已消耗的结晶波片，跳过体力刷取。"
