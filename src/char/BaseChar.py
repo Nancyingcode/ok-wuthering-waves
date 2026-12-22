@@ -987,18 +987,33 @@ class BaseChar:
         """检查是否要暂缓切人。"""
         return False
 
-    def switch_other_char(self, allow_auto_combat=False):
-        target_index = (self.index + 1) % len(self.task.chars)
-        for char in self.task.chars:
-            if char and char.is_healer and char.index != self.index:
-                target_index = char.index
-                break
-        next_char = str(target_index + 1)
+    def switchable_healer(self, chars):
+        for char in chars:
+            if not char or char.index == self.index or not char.is_healer:
+                continue
+            if char.get_switch_priority(current_char=self, has_intro=False) > SwitchPriority.NO:
+                return char
+        return None
 
+    def switch_other_char(self, allow_auto_combat=False):
         from src.task.AutoCombatTask import AutoCombatTask
         if isinstance(self.task, AutoCombatTask) and not allow_auto_combat:
             self.logger.debug('AutoCombatTask, skip switch_other_char')
             return
+        target = self.switchable_healer(self.task.chars)
+        if target is None:
+            chars = self.task.chars
+            for offset in range(1, len(chars)):
+                char = chars[(self.index + offset) % len(chars)]
+                if not char or char.is_healer or char.index == self.index:
+                    continue
+                if char.get_switch_priority(current_char=self, has_intro=False) > SwitchPriority.NO:
+                    target = char
+                    break
+        if target is None:
+            # 队友可能仍在梦乡或被队伍轴禁切，盲按下一槽位会绕开禁切。
+            return
+        next_char = str(target.index + 1)
         self.logger.debug(f'{self.char_name} on_combat_end {self.index} switch next char: {next_char}')
         start = time.time()
         while time.time() - start < 6:
