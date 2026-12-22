@@ -1772,9 +1772,13 @@ class TestChar(TaskTestCase):
         sub_dps = BaseChar(task, 2, char_type=CharType.SUB_DPS)
         combat.chars = [main_dps, healer, sub_dps]
 
-        healer.last_buff_time = time.time() - 15
-        sub_dps.last_buff_time = time.time() - 1
+        now = time.time()
+        healer.last_buff_time = now - healer.buff_time + 10
+        sub_dps.last_buff_time = now - sub_dps.buff_time + 13
         self.assertEqual(combat._choose_switch_target(main_dps, False), healer)
+
+        sub_dps.last_buff_time = now - sub_dps.buff_time + 5
+        self.assertEqual(combat._choose_switch_target(main_dps, False), sub_dps)
 
         healer.last_buff_time = time.time()
         sub_dps.last_buff_time = -1
