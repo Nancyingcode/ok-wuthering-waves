@@ -26,6 +26,19 @@ BATTLE_PASS_UNSAFE_DIALOG = re.compile(
     r'取消|解[锁鎖][确確][认認]|[确確][认認定](?:购买|購買|解[锁鎖])|消耗星[声聲]|cancel|confirm (?:purchase|unlock)', re.I)
 REWARD_POPUP = re.compile(r'^(?:获得|獲得|获得物品|獲得物品|获得奖励|獲得獎勵|Items Obtained|Rewards Obtained)$', re.I)
 GIFT_RESTRICTIONS = re.compile(r'购买|購買|消耗|充值|自选|自選|兑换|兌換|purchase|spend|select one|exchange', re.I)
+EVENTS_HEADER = re.compile(r'^(推荐活动|推薦活動|Featured Events|Recommended Events|Events)$', re.I)
+GIFT_EVENT = re.compile(r'赠礼|贈禮|签到|簽到|献礼|獻禮|\b(?:gifts?|check[ -]?in|log[ -]?in rewards?)\b', re.I)
+CLAIM_CARD = re.compile(r'^(可[领領]取|Claimable|Claim)$', re.I)
+CHECK_IN_STATE = re.compile(r'^(?:[待已](?:签到|簽到|[领領]取)|Claimed|Locked|Not Claimed)$', re.I)
+FREE_GIFT = re.compile(r'^(?:免[费費][领領]取(?:[奖獎][励勵])?|Free Claim|Claim (?:for Free|Free(?: Rewards?)?))$', re.I)
+GIFT_ACTION = re.compile(r'^(?:(?:全部|一[键鍵])?[领領]取(?:[奖獎][励勵])?|Claim (?:All|Rewards?))$', re.I)
+GIFT_UNSAFE = re.compile(
+    r'[付消][费費]|支付|[储儲]值|[购購售价價]|[选選][择擇]|任[选選]|[补補][签簽领領]|解[锁鎖]|[确確][认認]|[$¥￥€£]|'
+    r'\b(?:buy|paid|pay|cost|price|top[ -]?up|recharge|redeem|choose|select(?:ion|or)?|choice|premium|'
+    r'unlock|confirm|USD|CNY)\b', re.I)
+GIFT_BLOCKERS = [GIFT_RESTRICTIONS, GIFT_UNSAFE, BATTLE_PASS_UNSAFE_DIALOG, BATTLE_PASS_CONFIRM]
+NOTIFICATION_RED = {'r': (150, 255), 'g': (0, 100), 'b': (0, 150)}
+CLAIM_FREE_EVENT_GIFTS = 'Claim Free Event Gifts'
 CHECK_WEEKLY_GARDEN = 'Check Weekly Garden'
 AUTO_FARM_NIGHTMARE_NEST = 'Auto Farm all Nightmare Nest'
 MERGE_ECHO_IF_DISCARDED_OVER_1000 = 'Merge Echo If discarded > 1000'
@@ -46,6 +59,7 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
             'Which Forgery Challenge to Farm': 1,  # starts with 1
             'Material Selection': 'Shell Credit',
             'Farm Nightmare Nest for Daily Echo': True,
+            CLAIM_FREE_EVENT_GIFTS: False,
             ADDITIONAL_TASKS: [CHECK_WEEKLY_GARDEN],
         }
         self.config_description = {
@@ -53,6 +67,7 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
             'Which Forgery Challenge to Farm': 'The Forgery Challenge number in the F2 list.',
             'Material Selection': 'Resonator EXP / Weapon EXP / Shell Credit',
             'Farm Nightmare Nest for Daily Echo': 'Farm 1 Echo from Nightmare Nest to complete Daily Task when needed.',
+            CLAIM_FREE_EVENT_GIFTS: 'Claim free event check-ins and gifts at the start of each run. Excludes mail.',
             ADDITIONAL_TASKS: 'Select optional tasks. Nightmare Nest runs before stamina farming to help complete '
                               'the daily task; the other tasks run afterward.',
         }
@@ -92,6 +107,8 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         self.logged_in = False
         self.ensure_main(time_out=180)
         self.leave_realm_after_login()
+        if self.config.get(CLAIM_FREE_EVENT_GIFTS, False) is True:
+            self.claim_free_event_gifts()
 
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
         farm_all_nests = AUTO_FARM_NIGHTMARE_NEST in additional_tasks
@@ -368,6 +385,98 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
 
         result = self.wait_until(read_stable, time_out=5, settle_time=0)
         return result[0] if result else None
+
+    def claim_free_event_gifts(self):
+        self.info_set('current task', 'check free event gifts')
+        try:
+            self.executor.check_enabled()
+            self.send_key('f1', after_sleep=1.5)
+            self._check_event_gifts()
+        except TaskDisabledException:
+            raise
+        except Exception as e:
+            self.log_warning(f'Skipping event gifts: {e}')
+        self.ensure_main(time_out=20)
+
+    def _event_texts(self):
+        # 全屏 OCR 期间可能已收到取消请求，不能等到点击后的 sleep 才检查。
+        texts = self.ocr(log=False)
+        self.executor.check_enabled()
+        return texts
+
+    def _event_page(self):
+        texts = self._event_texts()
+        headers = self.find_boxes(texts, match=EVENTS_HEADER, boundary=self.box_of_screen(0, 0, 0.3, 0.12))
+        # 弹窗背景可能透出活动标题和按钮，不在遮罩下尝试领取或翻页。
+        if len(headers) == 1 and not self.find_boxes(texts, match=[REWARD_POPUP, *GIFT_BLOCKERS]):
+            return texts
+        return None
+
+    def _check_event_gifts(self):
+        visited = set()
+        page = 1
+        sidebar = self.box_of_screen(0.078, 0.12, 0.21, 0.925)
+        arrow = self.box_of_screen(0.135, 0.925, 0.153, 0.945)
+        # 领奖会刷新或重排列表，每帧只操作一个入口。分页可能重叠，限制总操作次数。
+        for _ in range(8):
+            texts = self._event_page()
+            if not texts:
+                return
+            events = self.find_boxes(texts, match=GIFT_EVENT, boundary=sidebar)
+            names = [event.name.casefold() for event in events]
+            if len(set(names)) != len(names):
+                return
+            event = next((box for box in events if box.name.casefold() not in visited), None)
+            if event:
+                visited.add(event.name.casefold())
+                self.click(event, after_sleep=1.2)
+                if not self._claim_event_gift(event.name):
+                    return
+                continue
+            if page >= 3 or self.calculate_color_percentage(NOTIFICATION_RED, arrow) < 0.25:
+                return
+            self.click(arrow, after_sleep=1)
+            page += 1
+
+    def _claim_event_gift(self, name):
+        texts = self._event_page()
+        if not texts:
+            return False
+        titles = self.find_boxes(texts, match=GIFT_EVENT, boundary=self.box_of_screen(0.5, 0.09, 1, 0.25))
+        if len(titles) != 1 or titles[0].name != name:
+            return False
+        if not (button := self._free_gift_button(texts)):
+            return True
+        self.click(button, after_sleep=1.5)
+        popup = self._event_texts()
+        rewards = self.find_boxes(popup, match=REWARD_POPUP)
+        if len(rewards) != 1 or self.find_boxes(popup, match=GIFT_BLOCKERS):
+            return False
+        if not self.find_boxes(rewards, boundary=self.box_of_screen(0.3, 0.15, 0.7, 0.35)):
+            return False
+        self.back(after_sleep=1)
+        return True
+
+    def _free_gift_button(self, texts):
+        buttons = self.find_boxes(texts, match=[CLAIM_CARD, FREE_GIFT, GIFT_ACTION])
+        if len(buttons) != 1:
+            return None
+        button = buttons[0]
+        # 单次赠礼必须明确免费，普通的“领取”也可能是付费活动的入口。
+        if FREE_GIFT.fullmatch(button.name):
+            footer = self.find_boxes(texts, boundary=self.box_of_screen(0.74, 0.87, 0.98, 0.96))
+            return button if len(footer) == 1 and footer[0] is button else None
+
+        # 签到卡片通常只写“可领取”，需同一行的其他日期状态共同佐证。
+        cards = self.box_of_screen(0.5, 0.3, 1, 0.86)
+        if not self.find_boxes(buttons, match=CLAIM_CARD, boundary=cards):
+            return None
+        for state in self.find_boxes(texts, match=CHECK_IN_STATE, boundary=cards):
+            same_row = abs(state.center()[1] - button.center()[1]) < button.height
+            separate_card = state.x + state.width <= button.x or button.x + button.width <= state.x
+            if same_row and separate_card:
+                return button
+        return None
 
     def claim_daily(self):
         self.info_set('current task', 'claim daily')
