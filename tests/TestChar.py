@@ -598,6 +598,46 @@ class TestChar(TaskTestCase):
         self.assertGreaterEqual(f_times[0] - task.animation_start, 0.2)
         self.assertTrue(all(later - earlier >= 0.1 for earlier, later in zip(f_times, f_times[1:])))
 
+    def test_click_resonance_stops_when_still_ready_after_press(self):
+        class Task:
+            in_liberation = False
+            skip_combat_check = False
+
+            def in_team(self):
+                return True, 0, 3
+
+            def next_frame(self):
+                time.sleep(0.01)
+
+            def click(self, *args, **kwargs):
+                pass
+
+            def sleep(self, *args, **kwargs):
+                pass
+
+        class StuckResonanceChar(BaseChar):
+            presses = 0
+
+            def check_combat(self):
+                pass
+
+            def resonance_available(self):
+                return True
+
+            def record_resonance_use(self):
+                pass
+
+            def send_resonance_key(self, *args, **kwargs):
+                self.presses += 1
+
+        char = StuckResonanceChar(Task(), 0)
+        with patch.dict(BaseChar.click_resonance.__globals__, {'RESONANCE_STILL_READY_TIME_OUT': 0.2}):
+            start = time.time()
+            clicked, _, _ = char.click_resonance()
+        self.assertTrue(clicked)
+        self.assertGreater(char.presses, 0)
+        self.assertLess(time.time() - start, 2)
+
     def test_suisui_switches_once_after_resonance(self):
         suisui = Suisui.__new__(Suisui)
         suisui.should_heavy = False
