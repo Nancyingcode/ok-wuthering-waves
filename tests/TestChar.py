@@ -596,6 +596,22 @@ class TestChar(TaskTestCase):
         self.assertGreaterEqual(f_times[0] - task.animation_start, 0.2)
         self.assertTrue(all(later - earlier >= 0.1 for earlier, later in zip(f_times, f_times[1:])))
 
+    def test_suisui_switches_once_after_resonance(self):
+        suisui = Suisui.__new__(Suisui)
+        suisui.should_heavy = False
+        suisui.has_intro = False
+        switches = []
+        suisui.switch_next_char = lambda *args, **kwargs: switches.append(1)
+        suisui.forte3_available = lambda: False
+        suisui.forte2_available = lambda: False
+        suisui.cycle_start = lambda: None
+        suisui.try_e = lambda: True
+        suisui.time_elapsed_accounting_for_freeze = lambda start, *args, **kwargs: 0
+
+        suisui.do_perform()
+
+        self.assertEqual(switches, [1])
+
     def test_click_resonance_click_f_can_be_disabled(self):
         class Task:
             in_liberation = False
