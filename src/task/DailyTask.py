@@ -13,10 +13,13 @@ from src.task.TacetTask import TacetTask
 from src.task.SimulationTask import SimulationTask
 from src.task.WWOneTimeTask import WWOneTimeTask
 from src.task.BaseCombatTask import BaseCombatTask
+from src.task.BaseWWTask import f_white_color
 
 logger = Logger.get_logger(__name__)
 
 DAILY_WAVEPLATES = re.compile(r'^([0-9]{1,3})/180$')
+MAIL_CLAIM_ALL = re.compile(
+    r'全部[领領]取|一[键鍵][领領]取|Claim\s*All|Collect\s*All|一括受取|すべて受け取る|모두\s*받기|Reclamar todo', re.I)
 BATTLE_PASS_UNLOCK = re.compile(r'^(?:立即解[锁鎖]|Unlock Now)$', re.I)
 BATTLE_PASS_CONFIRM = re.compile(r'^(?:确定|確定|Confirm|OK)$', re.I)
 BATTLE_PASS_UNSAFE_DIALOG = re.compile(
@@ -379,10 +382,36 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
 
     def claim_mail(self):
         self.info_set('current task', 'claim mail')
-        self.back(after_sleep=1.5)
-        self.click(0.64, 0.95, after_sleep=1)
-        self.click(0.14, 0.9, after_sleep=1)
-        self.ensure_main(time_out=10)
+        try:
+            self.back(after_sleep=1.5)
+            self._claim_mail_attachments()
+        except TaskDisabledException:
+            raise
+        except Exception as e:
+            self.log_warning(f'Skipping mail: {e}')
+        self.ensure_main(time_out=20)
+
+    def _claim_mail_attachments(self):
+        # 新终端把旧信封位置换成了空心时钟。只接受唯一具有实心白色底边的入口。
+        envelopes = []
+        for x in (0.573, 0.64):
+            base = self.box_of_screen(x - 0.01, 0.962, x + 0.01, 0.972)
+            if self.calculate_color_percentage(f_white_color, base) >= 0.65:
+                envelopes.append(x)
+        if len(envelopes) != 1:
+            return
+        self.click(envelopes[0], 0.958, after_sleep=1.2)
+
+        # 相邻按钮会删除已读邮件。领取区内的文字必须唯一、完整，且按钮已亮起。
+        claim_area = self.box_of_screen(0.03, 0.87, 0.21, 0.96)
+        buttons = self.ocr(box=claim_area, threshold=0.8, log=False)
+        if len(buttons) != 1 or not MAIL_CLAIM_ALL.fullmatch(buttons[0].name):
+            return
+        if not self.find_boxes(buttons, boundary=claim_area):
+            return
+        background = self.box_of_screen(0.07, 0.91, 0.086, 0.925)
+        if self.calculate_color_percentage(f_white_color, background) > 0.6:
+            self.click(buttons[0], after_sleep=1.5)
 
 
 from ok import run_task
