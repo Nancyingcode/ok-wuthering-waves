@@ -59,7 +59,12 @@ combat = next(node for node in combat_tree.body if isinstance(node, ast.ClassDef
 combat_globals = {'time': time, 'SwitchPriority': ENV.base.SwitchPriority, 'logger': Mock(),
                   'planned_switch_target': lambda task, char: None,
                   'check_switch_timeout': lambda task: None}
-for method_name in ('_choose_switch_target', '_apply_intro_flags', 'switch_next_char'):
+combat_globals['MAX_SUPPORT_CHAIN_WITHOUT_INTRO'] = next(
+    ast.literal_eval(node.value) for node in combat_tree.body
+    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and
+       target.id == 'MAX_SUPPORT_CHAIN_WITHOUT_INTRO' for target in node.targets))
+for method_name in ('_choose_switch_target', '_apply_intro_flags', 'switch_next_char',
+                    '_support_chain_limit_reached', '_record_switch_chain'):
     method = next(node for node in combat.body if isinstance(node, ast.FunctionDef) and node.name == method_name)
     exec(compile(ast.Module(body=[method], type_ignores=[]), 'real_switch_lifecycle', 'exec'), combat_globals)
 
@@ -89,6 +94,8 @@ def inherited_mkdtemp(suffix=None, prefix=None, dir=None):
 
 class FakeTask:
     _choose_switch_target = combat_globals['_choose_switch_target']
+    _support_chain_limit_reached = combat_globals['_support_chain_limit_reached']
+    _record_switch_chain = combat_globals['_record_switch_chain']
     _apply_intro_flags = combat_globals['_apply_intro_flags']
     switch_next_char = combat_globals['switch_next_char']
 
@@ -221,6 +228,7 @@ class TestJianYouShouImport(unittest.TestCase):
     def test_all_slot_orders_phases_intro_flags_and_healer_lockouts(self):
         for order in itertools.permutations(ENV.builtins):
             task, chars = make_team(order)
+            task.support_chain_without_intro = combat_globals['MAX_SUPPORT_CHAIN_WITHOUT_INTRO']
             for char in task.chars:
                 char.last_full_con_switch_time = task.now - 1
             with patch('time.time', side_effect=lambda: task.now):

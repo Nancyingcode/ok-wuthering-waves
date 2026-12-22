@@ -11,6 +11,7 @@ def make_task():
     task.get_current_char = Mock(return_value=task.chars[0])
     task.wait_combat = Mock(return_value=True)
     task.in_combat = Mock(side_effect=[True, False])
+    task.find_one = Mock(return_value=None)
     task.switch_healer_enabled = Mock(return_value=True)
     for name in ('load_chars', 'switch_healer', 'combat_end', 'wait_in_team_and_world'):
         setattr(task, name, Mock())
@@ -30,6 +31,7 @@ class TestCombatEntry(unittest.TestCase):
                 task.load_chars.assert_not_called()
                 task.switch_healer.assert_not_called()
                 task.chars[0].perform.assert_not_called()
+                task.find_one.assert_not_called()
                 task.combat_end.assert_not_called()
                 task.wait_in_team_and_world.assert_not_called()
 
@@ -40,6 +42,7 @@ class TestCombatEntry(unittest.TestCase):
 
         self.assertEqual(3, task.info['Combat Count'])
         task.chars[0].perform.assert_called_once()
+        task.find_one.assert_called_once_with('revive_confirm_hcenter_vcenter', threshold=0.8)
         task.combat_end.assert_called_once()
         self.assertEqual(2, task.switch_healer.call_count)
         task.wait_in_team_and_world.assert_called_once()
