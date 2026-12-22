@@ -198,4 +198,4 @@ class OnnxYolo8Detect:  # Renamed class
             return sort_boxes(boxes)  # Assuming sort_boxes is available
         except Exception as e:
             logger.error(f'ONNX Runtime yolo detect error: {e}')
-            raise
+            return []

@@ -92,9 +92,9 @@ class NativeNmsTest(unittest.TestCase):
 class DetectorNmsTest(unittest.TestCase):
     def setUp(self):
         # Exercise the real detector code without installing optional runtimes or loading weights.
-        with patch.dict(sys.modules, {'onnxruntime': Mock(), 'openvino': Mock()}):
-            from src.OnnxYolo8Detect import OnnxYolo8Detect
-            from src.OpenVinoYolo8Detect import OpenVinoYolo8Detect
+        self.enterContext(patch.dict(sys.modules, {'onnxruntime': Mock(), 'openvino': Mock()}))
+        from src.OnnxYolo8Detect import OnnxYolo8Detect
+        from src.OpenVinoYolo8Detect import OpenVinoYolo8Detect
 
         onnx = OnnxYolo8Detect.__new__(OnnxYolo8Detect)
         onnx.preprocess_target_h = onnx.preprocess_target_w = 64
@@ -122,12 +122,14 @@ class DetectorNmsTest(unittest.TestCase):
                 self.assertEqual([(b.name, b.x, b.y, b.width, b.height, b.confidence) for b in boxes],
                                  [('echo', 7, 6, 8, 8, 0.875)])
 
-    def test_inference_errors_propagate_without_nms(self):
+    def test_inference_errors_are_logged_without_nms(self):
         for detector, infer in self.detectors:
             with self.subTest(backend=type(detector).__name__), patch('src.nms.cv2') as cv:
                 infer.side_effect = RuntimeError('inference failed')
-                with self.assertRaisesRegex(RuntimeError, 'inference failed'):
-                    detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))
+                with patch(f'{type(detector).__module__}.logger') as logger:
+                    self.assertEqual(detector.detect(np.zeros((64, 64, 3), dtype=np.uint8)), [])
+                    logger.error.assert_called_once()
+                    self.assertIn('inference failed', logger.error.call_args.args[0])
                 cv.dnn.NMSBoxes.assert_not_called()
 
 
