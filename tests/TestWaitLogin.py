@@ -31,6 +31,13 @@ class FakeLoginTask:
         self.slept = []
         self.start_device = Mock()
         self.back = Mock()
+        self.executor = Mock()
+        manager = self.executor.device_manager
+        manager.get_preferred_device.return_value = {'device': 'windows'}
+        manager.hwnd_window.hwnd = 42
+        manager.hwnd_window.exists = True
+        manager.hwnd_window.exe_full_path = 'E:/Game/Client-Win64-Shipping.exe'
+        self.executor.method.hwnd_window = manager.hwnd_window
 
     def in_team_and_world(self):
         return False
@@ -84,8 +91,8 @@ class TestWaitLogin(unittest.TestCase):
         task.wait_login = lambda: BaseWWTask.wait_login(task)
         task.in_realm = lambda: False
         task.in_team_and_world = lambda: not task.frames
-        task.executor = Mock()
         task.executor.exit_event.is_set.return_value = False
+        task.executor.blocked_by_pause.return_value = False
         task.executor.wait_until_settle_time = 0
         task.executor.current_task.exit_after_task = True
         task.wait_until = lambda *args, **kwargs: TaskExecutor.wait_condition(task.executor, *args, **kwargs)
@@ -99,6 +106,7 @@ class TestWaitLogin(unittest.TestCase):
         clock.time.side_effect = clock.monotonic.side_effect = lambda: self.now
         self.enterContext(patch('ok.task.TaskExecutor.time', clock))
         self.enterContext(patch('src.task.BaseWWTask.time', clock))
+        self.enterContext(patch('src.game_launcher.time', clock))
         return task
 
     def test_update_blocks_escape_and_login_even_after_settle(self):
@@ -115,7 +123,8 @@ class TestWaitLogin(unittest.TestCase):
                 self.assertFalse(task.clicked)
                 task.back.assert_not_called()
 
-    def test_restart_requires_unique_confirm_and_runs_once_per_dialog(self):
+    @patch('src.task.BaseWWTask.wait_for_update_restart', return_value=True)
+    def test_restart_requires_unique_confirm_and_runs_once_per_dialog(self, restart):
         dialog = TextBox('更新完成，游戏即将重启。')
         confirm = TextBox('确认')
         ready = [dialog, confirm, TextBox('正在下载：11.06G/11.06G')]
@@ -128,25 +137,73 @@ class TestWaitLogin(unittest.TestCase):
         for _ in range(2):
             self.assertFalse(BaseWWTask.wait_login(task))
         self.assertEqual(task.clicked, [['确认']])
-        task.start_device.assert_called_once_with()
+        restart.assert_called_once()
+        self.assertEqual(restart.call_args.args[1].hwnd, 42)
+        task.start_device.assert_not_called()
 
-    def test_failed_confirmation_does_not_start_device(self):
+    @patch('src.task.BaseWWTask.wait_for_update_restart')
+    def test_failed_confirmation_does_not_start_device(self, restart):
         task = FakeLoginTask([[TextBox('The game will restart'), TextBox('Confirm')]])
         task.click = Mock(return_value=False)
         self.assertFalse(BaseWWTask.wait_login(task))
         task.click.assert_called_once()
+        restart.assert_not_called()
         task.start_device.assert_not_called()
+
+    def test_no_restart_click_without_a_verified_pc_window(self):
+        for device in (None, {'device': 'adb'}, {'device': 'browser'},
+                       {'device': 'windows', 'full_path': 'D:/Other/Client-Win64-Shipping.exe'}):
+            with self.subTest(device=device):
+                task = FakeLoginTask([[TextBox('游戏即将重启'), TextBox('确认')]])
+                task.executor.device_manager.get_preferred_device.return_value = device
+                self.assertFalse(BaseWWTask.wait_login(task))
+                self.assertTrue(task.login_screen_visible)
+                self.assertFalse(task.clicked)
+                task.start_device.assert_not_called()
+
+    def test_changed_window_during_settle_blocks_confirmation(self):
+        task = FakeLoginTask([[TextBox('游戏即将重启'), TextBox('确认')]])
+        task.sleep = lambda _: setattr(task.executor.device_manager.hwnd_window, 'hwnd', 73)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.wait_login(task)
+        self.assertFalse(task.clicked)
+        task.start_device.assert_not_called()
+
+    def test_restart_consumes_only_remaining_update_budget(self):
+        progress = [TextBox('正在校验')]
+        dialog = [TextBox('游戏即将重启'), TextBox('确认')]
+        task = self.timed_login([progress] * 58 + [dialog])
+
+        def advance(seconds):
+            self.now += seconds
+
+        task.executor.exit_event.wait.side_effect = advance
+        with self.assertRaisesRegex(CannotFindException, 'Timed out on the game login screen'):
+            BaseWWTask.ensure_main(task)
+        self.assertEqual(self.now, 2 * 60 * 60)
+        self.assertEqual(task.clicked, [['确认']])
+        task.start_device.assert_not_called()
+        self.assertIsNone(task._update_deadline)
+        task.executor.submit.assert_called_once_with(communicate.quit.emit, name='quit after login timeout')
 
     def test_long_update_then_login_without_timeout_log(self):
         progress = [TextBox('Downloading resources')]
         phone = [TextBox('登录'), TextBox('+86 手机号')]
         task = self.timed_login([progress] * 8 + [[TextBox('遊戲即將重啟'), TextBox('確認')]] + [phone] * 4)
+
+        def restarted(seconds):
+            self.now += seconds
+            task.executor.device_manager.hwnd_window.hwnd = 72
+
+        task.executor.exit_event.wait.side_effect = restarted
+        task.executor.method.get_frame_for_probe.return_value = object()
         with patch('ok.task.TaskExecutor.logger') as logger:
             BaseWWTask.ensure_main(task)
         self.assertGreater(self.now, LOGIN_TIMEOUT)
         self.assertTrue(task.logged_in)
         self.assertEqual(task.clicked, [['確認']])
-        task.start_device.assert_called_once_with()
+        task.executor.method.get_frame_for_probe.assert_called_once()
+        task.start_device.assert_not_called()
         task.executor.submit.assert_not_called()
         self.assertNotIn('timeout', str(logger.info.call_args_list))
 

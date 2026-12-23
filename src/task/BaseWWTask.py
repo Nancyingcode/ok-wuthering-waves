@@ -12,6 +12,7 @@ from ok.core.events import communicate
 import cv2
 
 from src.Labels import Labels
+from src.game_launcher import get_update_client, wait_for_update_restart
 from src.scene.WWScene import WWScene
 
 logger = Logger.get_logger(__name__)
@@ -48,6 +49,16 @@ BOOK_SCROLL_BOTTOM = 0.8806
 BOOK_VISIBLE_ROWS = 4
 
 
+def _login_timeout(task):
+    # 嵌套日常共用外层计划任务的执行器，退出策略由外层任务决定。
+    active_task = task.executor.current_task
+    if active_task is not None and active_task.exit_after_task:
+        # 排队退出，让执行器先记录失败并保存截图。
+        task.executor.submit(communicate.quit.emit, name='quit after login timeout')
+    if task.login_screen_visible:
+        raise CannotFindException(task.tr('Timed out on the game login screen.'))
+
+
 def _handle_login_update(task, texts):
     # 错误弹窗下仍可能看见下载进度和确认按钮，不能续期或触发重启。
     if task.find_boxes(texts, match=UPDATE_ERROR):
@@ -61,13 +72,22 @@ def _handle_login_update(task, texts):
         if not has_unique_confirm or getattr(task, '_restart_confirmed', False):
             task.sleep(3)
             return True
+        client = get_update_client(task.executor)
+        if client is None:
+            task.sleep(3)
+            return True
         task.sleep(0.2)
+        deadline = time.monotonic() + LOGIN_TIMEOUT
+        update_deadline = getattr(task, '_update_deadline', None)
+        if update_deadline is not None:
+            deadline = min(deadline, update_deadline)
+        if time.monotonic() >= deadline or not client.matches(task.executor, client.hwnd):
+            _login_timeout(task)
         task.log_info(task.tr('Game update completed; the game will restart'))
-        if task.click(confirm, after_sleep=60):
+        if task.click(confirm):
             task._restart_confirmed = True
-            result = task.start_device()
-            task.log_info(task.tr('start_device end {result}').format(result=result))
-            task.sleep(30)
+            if not wait_for_update_restart(task.executor, client, deadline):
+                _login_timeout(task)
             task._update_seen = True
         return True
 
@@ -783,9 +803,14 @@ class BaseWWTask(BaseTask):
         while True:
             # 进度帧正常结束本轮等待，避免框架记录假超时。卡住的进度条不能无限续期。
             self._update_seen = False
-            if not self.wait_until(lambda: self.is_main(esc=esc) or self._update_seen,
-                                   time_out=time_out, raise_if_not_found=False):
-                break
+            self._update_deadline = update_deadline
+            try:
+                if not self.wait_until(lambda: self.is_main(esc=esc) or self._update_seen,
+                                       time_out=time_out, raise_if_not_found=False):
+                    break
+            finally:
+                # 自动登录触发器也可独立调用 wait_login，不能沿用已结束的日常任务预算。
+                self._update_deadline = None
             if not self._update_seen:
                 self.sleep(0.5)
                 self.info_set('current task', f'in main esc={esc}')
@@ -795,13 +820,7 @@ class BaseWWTask(BaseTask):
                 break
 
         if not self.logged_in:
-            # 嵌套日常共用外层计划任务的执行器，退出策略由外层任务决定。
-            active_task = self.executor.current_task
-            if active_task is not None and active_task.exit_after_task:
-                # 排队退出，让执行器先记录失败并保存截图。
-                self.executor.submit(communicate.quit.emit, name='quit after login timeout')
-            if self.login_screen_visible:
-                raise CannotFindException(self.tr('Timed out on the game login screen.'))
+            _login_timeout(self)
         raise Exception(self.tr('Please start in game world and in team!'))
 
     def is_main(self, esc=True):

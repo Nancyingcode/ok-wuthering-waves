@@ -8,7 +8,103 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import config
+from ok.task.exceptions import CaptureBusyException, CaptureException, FinishedException, TaskDisabledException
 from src import game_launcher
+
+
+class TestUpdateRestart(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        self.enterContext(patch.object(game_launcher, 'time', monotonic=lambda: self.now))
+        self.executor = Mock()
+        self.executor.exit_event.is_set.return_value = False
+        self.executor.exit_event.wait.side_effect = self.advance
+        self.executor.blocked_by_pause.return_value = False
+        self.manager = self.executor.device_manager
+        self.manager.get_preferred_device.return_value = {
+            'device': 'windows', 'full_path': 'E:/Game/Client-Win64-Shipping.exe',
+        }
+        self.window = self.manager.hwnd_window
+        self.window.exists = True
+        self.window.hwnd = 10
+        self.window.exe_full_path = 'e:/game/client-win64-shipping.exe'
+        self.capture = self.executor.method
+        self.capture.hwnd_window = self.window
+        self.old = game_launcher.get_update_client(self.executor)
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def restart(self, deadline=10):
+        return game_launcher.wait_for_update_restart(self.executor, self.old, deadline)
+
+    def tearDown(self):
+        self.manager.do_refresh.assert_not_called()
+        self.manager.do_start.assert_not_called()
+        self.manager.set_preferred_device.assert_not_called()
+        self.window.do_update_window_size.assert_not_called()
+        self.executor.sleep.assert_not_called()
+
+    def test_old_window_then_gap_then_new_window_and_fresh_capture(self):
+        def advance(seconds):
+            self.now += seconds
+            self.window.hwnd = 20 if self.now >= 4 else 0
+            self.window.exists = self.window.hwnd != 0
+
+        self.executor.exit_event.wait.side_effect = advance
+        self.capture.connected.return_value = False
+        self.capture.get_frame_for_probe.side_effect = [CaptureBusyException(), None, object()]
+        self.assertTrue(self.restart())
+        self.assertEqual(self.now, 6)
+        self.assertEqual(self.capture.get_frame_for_probe.call_count, 3)
+
+    def test_bitblt_retries_a_transient_capture_error(self):
+        self.window.hwnd = 20
+        del self.capture.get_frame_for_probe
+        self.capture.get_frame.side_effect = [CaptureException(), object()]
+        self.assertTrue(self.restart())
+        self.assertEqual(self.now, 1)
+
+    def test_old_window_and_missing_window_both_time_out(self):
+        for hwnd in (10, 0):
+            with self.subTest(hwnd=hwnd):
+                self.now = 0
+                self.window.hwnd = hwnd
+                self.assertFalse(self.restart(2.5))
+                self.assertEqual(self.now, 2.5)
+                self.capture.get_frame_for_probe.assert_not_called()
+
+    def test_reject_other_installation_before_capture(self):
+        self.window.hwnd = 20
+        self.window.exe_full_path = 'F:/Game/Client-Win64-Shipping.exe'
+        self.assertFalse(self.restart())
+        self.capture.get_frame_for_probe.assert_not_called()
+
+    def test_reject_switched_device_during_wait(self):
+        self.manager.get_preferred_device.return_value = {'device': 'adb'}
+        self.assertFalse(self.restart())
+        self.assertEqual(self.now, 0)
+        self.capture.get_frame_for_probe.assert_not_called()
+
+    def test_recheck_capture_after_a_frame_arrives(self):
+        self.window.hwnd = 20
+
+        def switched(timeout):
+            self.executor.method = Mock()
+            return object()
+
+        self.capture.get_frame_for_probe.side_effect = switched
+        self.assertFalse(self.restart())
+
+    def test_no_capture_after_cancellation_or_exit(self):
+        self.window.hwnd = 20
+        self.executor.check_enabled.side_effect = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            self.restart()
+        self.executor.exit_event.is_set.return_value = True
+        with self.assertRaises(FinishedException):
+            self.restart()
+        self.capture.get_frame_for_probe.assert_not_called()
 
 
 class TestGameLauncher(unittest.TestCase):
