@@ -212,27 +212,42 @@ class CombatCheck(BaseWWTask):
         if levi := self.find_one('edge_levitator', threshold=0.6):
             self.log_debug('recheck edge levitator found {}'.format(levi))
             return True
-        while time.time() - start < 1 and self.in_team()[0]:
-            self.send_key_down(self.key_config.get('Wheel Key'))
-            self.sleep(0.4)
-        if self.in_team()[0]:
-            self.log_info(self.tr('can not open wheel'))
-            self.send_key_up(self.key_config.get('Wheel Key'))
-            self.sleep(0.1)
-            return False
-        levitator = self.wait_feature('wheel_levitator', threshold=0.65, box=self.box_of_screen(0.27, 0.16, 0.68, 0.76))
-        self.sleep(0.1)
-        if not levitator:
-            self.send_key_up(self.key_config.get('Wheel Key'))
-            raise Exception('no levitator tool in the tab wheel!')
-        old = win32api.GetCursorPos()
-        self.move(levitator.x, levitator.y)
-        abs_pos = self.executor.interaction.capture.get_abs_cords(levitator.x, levitator.y)
-        win32api.SetCursorPos(abs_pos)
-        self.sleep(0.1)
-        self.send_key_up(self.key_config.get('Wheel Key'))
-        self.sleep(0.2)
-        win32api.SetCursorPos(old)
+        wheel_key = self.key_config.get('Wheel Key')
+        old_cursor = None
+        try:
+            try:
+                while time.time() - start < 1 and self.in_team()[0]:
+                    self.send_key_down(wheel_key)
+                    self.sleep(0.4)
+                wheel_open = not self.in_team()[0]
+                if wheel_open:
+                    levitator = self.wait_feature('wheel_levitator', threshold=0.65,
+                                                  box=self.box_of_screen(0.27, 0.16, 0.68, 0.76))
+                    self.sleep(0.1)
+                    if not levitator:
+                        raise Exception('no levitator tool in the tab wheel!')
+                    interaction = self.executor.interaction
+                    # 2.0.22 没有子会话类型，待框架统一提供会话标记后移除类名判断。
+                    # 子会话由 move 定位，宿主光标不属于游戏所在的桌面。
+                    window = getattr(self, 'hwnd', None)
+                    child_session = (type(interaction).__name__ == 'ChildSessionInteraction'
+                                     or getattr(window, 'is_child_session', False) is True)
+                    if not child_session:
+                        old_cursor = win32api.GetCursorPos()
+                    self.move(levitator.x, levitator.y)
+                    if not child_session:
+                        win32api.SetCursorPos(interaction.capture.get_abs_cords(levitator.x, levitator.y))
+                    self.sleep(0.1)
+            finally:
+                self.send_key_up(wheel_key)
+            if not wheel_open:
+                self.log_info(self.tr('can not open wheel'))
+                self.sleep(0.1)
+                return False
+            self.sleep(0.2)
+        finally:
+            if old_cursor is not None:
+                win32api.SetCursorPos(old_cursor)
         if not self.wait_feature('edge_levitator', threshold=0.6, time_out=1):
             if self.has_char(Roccia):
                 if self.find_one('levitator_roccia', threshold=0.6):
