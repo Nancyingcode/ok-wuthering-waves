@@ -279,7 +279,11 @@ if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)
 Get-ChildItem -LiteralPath $targetRoot -Force
 ```
 
-启动 `$targetRoot\ok-ww-personal.exe` 后，窗口标题为 `ok-ww - Official / Personal`，配置选项里应同时出现 `Official` 与 `Personal`；切到 `Personal` 安装一次，确认代码来自个人仓库的版本标签而不是官方仓库。验证完成后删除该临时目录即可，便携目录和安装目录都不会覆盖已有安装。
+启动 `$targetRoot\ok-ww-personal.exe` 后，窗口标题为 `ok-ww - Official / Personal`，配置选项里应同时出现 `Official` 与 `Personal`。切到 `Personal` 安装一次，确认代码来自个人仓库的版本标签。
+
+切源回归时，先在 `Official` 选择一个历史版本，保留自动显示的升级卡片，直接切到 `Personal`。返回列表后，版本下拉框和升级说明应只对应 `Personal`。即使两个来源有同名标签，也不能沿用原来的升级卡片。切回 `Official` 后，选择其他版本应能重新加载该来源的说明。
+
+验证完成后删除该临时目录即可，便携目录和安装目录都不会覆盖已有安装。
 
 ## 启动器兼容修正 / Launcher Compatibility
 
