@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from ok import Box
+from ok import Box, TaskDisabledException
 from src.task.DailyTask import ADDITIONAL_TASKS, AUTO_FARM_NIGHTMARE_NEST, DailyTask
 from src.task.ForgeryTask import ForgeryTask
 from src.task.NightmareNestTask import NightmareNestTask
@@ -76,10 +76,10 @@ class TestDailyActivity(unittest.TestCase):
                 self.task.click.assert_called_with(0.974, 0.6, after_sleep=1)
                 self.task.info_set.assert_any_call('current daily progress', '?')
 
-    def run_daily(self, progress, additional_tasks=()):
+    def run_daily(self, progress, additional_tasks=(), target="Forgery Challenge"):
         task = self.task
         task.support_tasks = ['Tacet Suppression', 'Forgery Challenge', 'Simulation Challenge']
-        task.config = {'Which to Farm': 'Forgery Challenge', 'Farm Nightmare Nest for Daily Echo': True,
+        task.config = {'Which to Farm': target, 'Farm Nightmare Nest for Daily Echo': True,
                        ADDITIONAL_TASKS: additional_tasks}
         actions = Mock()
         for name in ('validate_additional_tasks', 'ensure_main', 'leave_realm_after_login', 'open_daily',
@@ -101,6 +101,49 @@ class TestDailyActivity(unittest.TestCase):
                     call.open_daily(), call.claim_daily(), call.claim_mail(), call.sleep(1),
                     call.claim_battle_pass(), call.run_additional_tasks(),
                 ])
+
+    def test_unsupported_target_never_defaults_to_simulation(self):
+        actions = self.run_daily((0, False), target='Cultivation Target')
+        actions.nest.run_capture_mode.assert_not_called()
+        actions.forgery.farm_forgery.assert_not_called()
+        actions.claim_daily.assert_called_once_with()
+        actions.claim_mail.assert_called_once_with()
+        self.task.log_warning.assert_called_once()
+
+    def test_unsupported_target_keeps_explicit_nest_selection(self):
+        actions = self.run_daily((0, False), [AUTO_FARM_NIGHTMARE_NEST], target='unknown')
+        actions.run_task_by_class.assert_called_once_with(NightmareNestTask)
+        actions.claim_daily.assert_called_once_with()
+
+    def test_nightmare_restores_existing_override_on_cancel_without_recovery(self):
+        task = self.task
+        original = Mock()
+        nest = Mock(ensure_main=original)
+        task.get_task_by_class = Mock(return_value=nest)
+        task.ensure_main = Mock()
+        task.run_task_by_class = Mock(side_effect=TaskDisabledException())
+
+        with self.assertRaises(TaskDisabledException):
+            task._run_daily_nightmare(True)
+
+        task.get_task_by_class.assert_called_once_with(NightmareNestTask)
+        self.assertIs(nest.ensure_main, original)
+        task.ensure_main.assert_not_called()
+
+    def test_nightmare_restores_class_method_after_capture_error(self):
+        task = self.task
+        nest = NightmareNestTask.__new__(NightmareNestTask)
+        nest.run_capture_mode = Mock(side_effect=RuntimeError('capture failed'))
+        task.get_task_by_class = Mock(return_value=nest)
+        task.ensure_main = Mock()
+        task.log_error = Mock()
+        task.screenshot = Mock()
+
+        task._run_daily_nightmare(False)
+
+        task.get_task_by_class.assert_called_once_with(NightmareNestTask)
+        self.assertNotIn('ensure_main', nest.__dict__)
+        task.ensure_main.assert_called_once_with(time_out=180)
 
     def test_unknown_waveplates_skip_stamina_farming(self):
         actions = self.run_daily((None, False))

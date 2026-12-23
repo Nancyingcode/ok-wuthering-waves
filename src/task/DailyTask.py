@@ -117,36 +117,19 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         used_stamina, daily_reward_ready = self.open_daily()
         # 未知活跃度不能当作未达标。独立勾选的全量巢穴不依赖活跃度。
         activity_incomplete = daily_reward_ready is False
-        need_stamina = activity_incomplete and used_stamina is not None and used_stamina < 180
-        need_nightmare = farm_all_nests or (
-                farm_daily_echo
-                and activity_incomplete
-                and self.config.get('Which to Farm', self.support_tasks[0]) != self.support_tasks[0]
-        )
+        target = self.config.get('Which to Farm', self.support_tasks[0])
+        # 从其他版本导入的刷取目标可能未注册，不能默认把波片花在模拟挑战上。
+        known_target = target in self.support_tasks
+        if activity_incomplete and not known_target:
+            self.log_warning(self.tr('Unknown daily farming target. Skipping activity-based farming.'))
+        farm_for_activity = activity_incomplete and known_target
+        need_stamina = farm_for_activity and used_stamina is not None and used_stamina < 180
+        need_daily_echo = farm_for_activity and farm_daily_echo and target != self.support_tasks[0]
 
-        if need_nightmare:
-            try:
-                # 劫持 NightmareNestTask.ensure_main 避免梦魇打完关书
-                self.get_task_by_class(NightmareNestTask).ensure_main = lambda *args, **kwargs: None
-
-                if farm_all_nests:
-                    self.log_debug('Auto Farm all Nightmare Nest')
-                    self.run_task_by_class(NightmareNestTask)
-                else:
-                    self.log_debug('Farm Nightmare Nest for Daily Echo')
-                    self.get_task_by_class(NightmareNestTask).run_capture_mode()
-            except TaskDisabledException:
-                raise
-            except Exception as e:
-                self.log_error(self.tr('NightmareNestTask Failed'), e)
-                self.screenshot('NightmareNestTask')
-                self.ensure_main(time_out=180)
-            finally:
-                # 还原 ensure_main，防范实例状态污染
-                self.get_task_by_class(NightmareNestTask).__dict__.pop('ensure_main', None)
+        if farm_all_nests or need_daily_echo:
+            self._run_daily_nightmare(farm_all_nests)
 
         if need_stamina:
-            target = self.config.get('Which to Farm', self.support_tasks[0])
             if target == self.support_tasks[0]:
                 self.get_task_by_class(TacetTask).farm_tacet(daily=True, used_stamina=used_stamina,
                                                              config=self.config)
@@ -165,6 +148,31 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         self.claim_battle_pass()
         self.run_additional_tasks()
         self.log_info(self.tr('Daily Task Completed'), notify=True)
+
+    def _run_daily_nightmare(self, farm_all_nests):
+        nightmare_task = self.get_task_by_class(NightmareNestTask)
+        # 日常衔接时保留已打开的指南。任务实例会跨账号复用，须还原进入前的实例覆盖。
+        missing = object()
+        previous = nightmare_task.__dict__.get('ensure_main', missing)
+        try:
+            nightmare_task.ensure_main = lambda *args, **kwargs: None
+            if farm_all_nests:
+                self.log_debug('Auto Farm all Nightmare Nest')
+                self.run_task_by_class(NightmareNestTask)
+            else:
+                self.log_debug('Farm Nightmare Nest for Daily Echo')
+                nightmare_task.run_capture_mode()
+        except TaskDisabledException:
+            raise
+        except Exception as e:
+            self.log_error(self.tr('NightmareNestTask Failed'), e)
+            self.screenshot('NightmareNestTask')
+            self.ensure_main(time_out=180)
+        finally:
+            if previous is missing:
+                nightmare_task.__dict__.pop('ensure_main', None)
+            else:
+                nightmare_task.ensure_main = previous
 
     def validate_additional_tasks(self):
         additional_tasks = self.config.get(ADDITIONAL_TASKS) or []
