@@ -91,7 +91,7 @@ index fc2d5bc..0597623 100644
      async fn atomically_replaces_existing_app_json() {
          let unique = std::time::SystemTime::now()
 diff --git a/src-tauri/src/app_service.rs b/src-tauri/src/app_service.rs
-index f8c43b2..138b17d 100644
+index f8c43b2..c2fa86d 100644
 --- a/src-tauri/src/app_service.rs
 +++ b/src-tauri/src/app_service.rs
 @@ -181,6 +181,17 @@ async fn ensure_app_is_ready_to_start(app_name: &str) -> Result<()> {
@@ -138,7 +138,7 @@ index f8c43b2..138b17d 100644
          Ok(())
      })
      .await??;
-@@ -901,27 +895,12 @@ fn get_profile_for_setup<'a>(
+@@ -901,27 +895,27 @@ fn get_profile_for_setup<'a>(
      profile_name: &str,
      app_name: &str,
  ) -> Result<(&'a Profile, String)> {
@@ -169,24 +169,36 @@ index f8c43b2..138b17d 100644
 +        .find(|profile| profile.name == profile_name)
 +        .ok_or_else(|| anyhow!("Unknown profile '{}' for app '{}'.", profile_name, app_name))?;
 +    Ok((profile, profile_name.to_string()))
++}
++
++// Tags and pending updates belong to one repository, even when tag names match.
++// Persist the incomplete state before fetching so retries cannot use the old source.
++fn begin_profile_setup(app: &mut App, profile_name: &str) {
++    app.current_profile = profile_name.to_string();
++    app.installed = false;
++    app.available_versions.clear();
++    app.current_version = None;
++    app.current_version_missing = false;
++    app.app_starting_version = None;
++    app.update_note.clear();
++    app.update_state = AppUpdateState::Idle;
++    app.update_target_version = None;
++    app.update_error = None;
  }
  
  #[tauri::command]
-@@ -929,18 +908,43 @@ pub async fn setup_app(app_name: &str, profile_name: &str) -> Result<(), Error>
+@@ -929,18 +923,39 @@ pub async fn setup_app(app_name: &str, profile_name: &str) -> Result<(), Error>
      let app_dir_lock = get_app_lock(app_name).await?;
      let _guard = app_dir_lock.lock().await;
  
-+    ensure_app_stopped_for_update(app_name).await?;
-+
-     let repo_path = path::get_app_repo_path(app_name);
+-    let repo_path = path::get_app_repo_path(app_name);
 -    let app = get_app_by_name(app_name).await?;
++    ensure_app_stopped_for_update(app_name).await?;
+ 
++    let repo_path = path::get_app_repo_path(app_name);
 +    let mut app = get_app_by_name(app_name).await?;
 +    get_profile_for_setup(&app, profile_name, app_name)?;
-+    app.current_profile = profile_name.to_string();
- 
-+    // Invalidate readiness before fetch can replace same-named tags from another
-+    // source. A failed fetch must not allow retry/update to trust the old profile.
-+    app.installed = false;
++    begin_profile_setup(&mut app, profile_name);
 +    save_app_config_to_json(&app).await?;
 +    *APP.lock().await = Some(app.clone());
 +    emit_app().await;
@@ -219,19 +231,24 @@ index f8c43b2..138b17d 100644
      tokio::fs::create_dir_all(&working_dir_path)
          .await
          .with_context(|| format!("Failed to create dir {}", working_dir_path.display()))?;
-@@ -976,6 +980,11 @@ pub async fn setup_app(app_name: &str, profile_name: &str) -> Result<(), Error>
+@@ -976,6 +991,8 @@ pub async fn setup_app(app_name: &str, profile_name: &str) -> Result<(), Error>
      if let Some(app) = app_guard.as_mut().filter(|app| app.name == app_name) {
          load_app_details(app).await?;
          app.installed = true;
 +        app.current_version = Some(version.clone());
-+        app.current_version_missing = false;
-+        app.update_state = AppUpdateState::Idle;
-+        app.update_target_version = None;
-+        app.update_error = None;
++        app.available_versions = versions;
          app.current_profile = final_profile_name_to_set.clone();
          let app_to_save = app.clone();
          drop(app_guard);
-@@ -1206,15 +1215,24 @@ async fn ensure_app_stopped_for_update(app_name: &str) -> Result<(), Error> {
+@@ -990,7 +1007,6 @@ pub async fn setup_app(app_name: &str, profile_name: &str) -> Result<(), Error>
+             "App config json saved successfully after setup {} installed {}",
+             app_to_save.name, app_to_save.installed
+         );
+-        update_app_from_disk().await?;
+         emit_app().await;
+     } else {
+         warn!(
+@@ -1206,15 +1222,24 @@ async fn ensure_app_stopped_for_update(app_name: &str) -> Result<(), Error> {
  
  async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Error> {
      let working_dir_path = get_app_working_dir_path(app_name);
@@ -258,7 +275,7 @@ index f8c43b2..138b17d 100644
          }
      };
  
-@@ -1303,10 +1321,8 @@ async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Er
+@@ -1303,10 +1328,8 @@ async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Er
          let mut temp_app = read_embedded_app();
          temp_app.name = app_name.to_string();
          update_app_from_yml(&mut temp_app, &yml_path.to_string_lossy());
@@ -271,7 +288,7 @@ index f8c43b2..138b17d 100644
      };
      let new_content = get_relevant_content(&new_requirements_spec, &working_dir_path);
  
-@@ -1623,6 +1639,12 @@ pub async fn start_app(app_handle: AppHandle, app_name: String) -> Result<(), Er
+@@ -1623,6 +1646,12 @@ pub async fn start_app(app_handle: AppHandle, app_name: String) -> Result<(), Er
      let _guard = app_dir_lock.lock().await;
      ensure_app_is_ready_to_start(&app_name).await?;
  
@@ -284,7 +301,7 @@ index f8c43b2..138b17d 100644
      if !check_python_env_exists(&app_name) {
          warn!(
              "Python .venv not found for '{}'. Deleting app artifacts.",
-@@ -2069,6 +2091,33 @@ mod tests {
+@@ -2069,6 +2098,58 @@ mod tests {
          values.iter().map(|value| value.to_string()).collect()
      }
  
@@ -300,6 +317,31 @@ index f8c43b2..138b17d 100644
 +        }
 +        app.update_state = crate::app::AppUpdateState::Idle;
 +        assert!(super::check_installed_app_ready(&app, &app.name).is_ok());
++    }
++
++    #[test]
++    fn launcher_profiles_setup_discards_previous_source_versions_and_retry() {
++        let mut app: crate::app::App = serde_yaml::from_str(
++            "name: ok-ww\ncurrent_profile: Official\ninstalled: true\ncurrent_version: v3.8.36\n",
++        ).unwrap();
++        app.available_versions = versions(&["v4.0.1", "v3.8.36"]);
++        app.app_starting_version = Some("v3.8.35".into());
++        app.update_note = vec!["Official notes".into()];
++        app.update_state = crate::app::AppUpdateState::Failed;
++        app.update_target_version = Some("v4.0.1".into());
++        app.update_error = Some("Official update failed".into());
++
++        super::begin_profile_setup(&mut app, "Personal");
++
++        assert_eq!(app.current_profile, "Personal");
++        assert!(!app.installed);
++        assert!(app.available_versions.is_empty());
++        assert!(app.current_version.is_none());
++        assert!(app.app_starting_version.is_none());
++        assert!(app.update_note.is_empty());
++        assert_eq!(app.update_state, crate::app::AppUpdateState::Idle);
++        assert!(app.update_target_version.is_none());
++        assert!(app.update_error.is_none());
 +    }
 +
 +    #[test]
@@ -1303,3 +1345,107 @@ new file mode 100644
 +
 +if __name__ == "__main__":
 +    main()
+diff --git a/src/App.tsx b/src/App.tsx
+index e89fd5f..d05eea9 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -487,6 +487,21 @@ function App() {
+ 
+         unlistenPromises.push(listen<App>("app", (event) => {
+             const app = event.payload;
++            setApp(app);
++            updateStatus({loading: false});
++            // Setup emits an uninstalled snapshot before changing repositories.
++            // The app name stays the same, but its update panel belongs to the old source.
++            if (!app.installed) {
++                completedAppsRef.current.delete(app.name);
++                activeUpdateAppsRef.current.delete(app.name);
++                delete appUpdateStatesRef.current[app.name];
++                selectedTargetVersionsRef.current = {};
++                setSelectedTargetVersions({});
++                setInlineUpdateLogs({});
++                setInlineConsoles({});
++                return;
++            }
++
+             const previousUpdateState = appUpdateStatesRef.current[app.name];
+             if (app.update_state === 'updating' && previousUpdateState !== 'updating') {
+                 activeUpdateAppsRef.current.add(app.name);
+@@ -502,7 +517,6 @@ function App() {
+                 );
+             }
+             appUpdateStatesRef.current[app.name] = app.update_state;
+-            setApp(app);
+             const newSelectedTargets: Record<string, string> = {};
+             const inlineLogUpdates: Record<string, InlineUpdateLogState> = {};
+             if (app.update_state !== 'idle' && app.update_target_version) {
+@@ -519,7 +533,7 @@ function App() {
+                     completed: false,
+                     failed: app.update_state === 'failed',
+                 };
+-            } else if (!app.installed || app.running) {
++            } else if (app.running) {
+                 if (selectedTargetVersionsRef.current[app.name]) newSelectedTargets[app.name] = '';
+             } else if (!completedAppsRef.current.has(app.name)) {
+                 const sortedVersions = [...app.available_versions]
+@@ -555,7 +569,6 @@ function App() {
+                 }
+                 return merged;
+             });
+-            updateStatus({loading: false});
+         }));
+ 
+         unlistenPromises.push(listen<App>("choose_app_profile", (event) => {
+diff --git a/src/UpdateLogPage.tsx b/src/UpdateLogPage.tsx
+index 03f2a6c..67002b1 100644
+--- a/src/UpdateLogPage.tsx
++++ b/src/UpdateLogPage.tsx
+@@ -7,6 +7,7 @@ import {useTranslation} from 'react-i18next';
+ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
+ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
+ import type {VersionActionType} from './updateProgress';
++import {invokeTauriCommandWrapper} from './utils';
+ 
+ interface UpdateLogPanelProps {
+     appName: string;
+@@ -49,25 +50,23 @@ const UpdateLogPage: React.FC<UpdateLogPanelProps> = ({
+     const prevFailedRef = useRef(failed);
+ 
+     useEffect(() => {
+-        const fetchNotes = async () => {
+-            setNotesLoading(true);
+-            setNotes(null);
+-            setNotesError(null);
+-            try {
+-                const fetchedNotes = await invoke<string[]>("get_update_notes", {appName, version});
+-                setNotes(fetchedNotes.join("\n"));
+-            } catch (err) {
+-                console.error(`Failed to get notes for ${appName} version ${version}:`, err);
+-                const errorMessage = err instanceof Error ? err.message : String(err);
+-                setNotesError(t('Failed to load notes: {{error}}', {error: errorMessage}));
+-            } finally {
+-                setNotesLoading(false);
++        if (!appName || !version) return;
++        let disposed = false;
++        setNotesLoading(true);
++        setNotes(null);
++        setNotesError(null);
++        void invokeTauriCommandWrapper<string[]>("get_update_notes", {appName, version},
++            fetchedNotes => {
++                if (!disposed) setNotes(fetchedNotes.join("\n"));
++            },
++            errorMessage => {
++                if (!disposed) setNotesError(t('Failed to load notes: {{error}}', {error: errorMessage}));
+             }
+-        };
++        ).finally(() => {
++            if (!disposed) setNotesLoading(false);
++        });
+ 
+-        if (appName && version) {
+-            fetchNotes();
+-        }
++        return () => { disposed = true; };
+     }, [appName, version, t]);
+ 
+     // Fire OS notification when completed or failed state changes
