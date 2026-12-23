@@ -698,6 +698,21 @@ class TestMultiAccountConfigUI(unittest.TestCase):
             for card in cards:
                 card.deleteLater()
 
+    def test_unsaved_draft_survives_reordered_task_reference(self):
+        task = ExampleTask()
+        card = AccountTaskCard(account(task=task), [task], Mock())
+        try:
+            reference = card.task_combo.itemData(1)
+            card.reference = dict(reversed(reference.items()))
+            card.values['Count'] = 7
+            card.task_combo.setCurrentIndex(0)
+            self.assertEqual(card.snapshot()['config'], {})
+            card.task_combo.setCurrentIndex(1)
+            self.assertEqual(card.snapshot()['config']['Count'], 7)
+            self.assertEqual(task.config['Count'], 1)
+        finally:
+            card.deleteLater()
+
     def test_account_switch_result_and_expanded_task_resize(self):
         task = ExampleTask()
         task.default_config.update({f'Option {i}': i for i in range(12)})

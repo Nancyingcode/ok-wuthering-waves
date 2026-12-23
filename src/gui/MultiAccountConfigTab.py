@@ -195,11 +195,14 @@ class AccountTaskCard(ExpandSettingCard):
         self.result_label.setText(f'{symbol} {stamp}')
         self.result_label.setToolTip(f'上次运行：{label}\n结束时间：{stamp}\n{result.get("message", "")}')
 
+    def _draft_key(self):
+        # Qt 回传字典的字段顺序可能和保存的配置不同，草稿按任务身份关联。
+        return (self.reference['module'], self.reference['class']) if self.reference else None
+
     def task_changed(self, index):
-        # Retain unsaved edits when switching away and back within this card.
-        self.drafts[str(self.reference)] = deepcopy(dict(self.values))
+        self.drafts[self._draft_key()] = deepcopy(dict(self.values))
         self.reference = self.task_combo.itemData(index)
-        self.values = self.drafts.get(str(self.reference), {})
+        self.values = self.drafts.get(self._draft_key(), {})
         self.render_config()
         self.update_header()
 
