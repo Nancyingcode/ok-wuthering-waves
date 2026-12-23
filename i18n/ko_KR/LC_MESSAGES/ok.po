@@ -2613,3 +2613,12 @@ msgstr "무료 이벤트 선물 받기"
 
 msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
 msgstr "일일 임무를 시작할 때 무료 출석 보상과 이벤트 선물을 받습니다. 우편은 기존 순서대로 수령합니다."
+
+msgid "Unknown daily farming target. Skipping activity-based farming."
+msgstr "일일 임무의 파밍 대상을 확인할 수 없어 활약도 보충을 위한 반복 전투를 건너뜁니다."
+
+msgid "Tacet reward prompt repeatedly missing. Stopping Tacet Suppression."
+msgstr "보상 수령 안내가 연속으로 감지되지 않아 무음 구역 파밍을 중단합니다."
+
+msgid "Daily tasks finished. Battle Pass rewards skipped because the page was not detected."
+msgstr "일일 임무가 끝났습니다. 선약 방송국 화면을 확인할 수 없어 보상 수령을 건너뛰었습니다."

@@ -2610,3 +2610,12 @@ msgstr "無料のイベントギフトを受け取る"
 
 msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
 msgstr "デイリー任務の開始時に無料のログイン報酬とイベントギフトを受け取ります。メールは通常どおり受け取ります。"
+
+msgid "Unknown daily farming target. Skipping activity-based farming."
+msgstr "デイリー任務の周回先を特定できないため、活躍度を補う周回をスキップします。"
+
+msgid "Tacet reward prompt repeatedly missing. Stopping Tacet Suppression."
+msgstr "報酬受取の表示を続けて確認できなかったため、無音区の周回を停止します。"
+
+msgid "Daily tasks finished. Battle Pass rewards skipped because the page was not detected."
+msgstr "デイリー任務が終了しました。先駆ラジオの画面を確認できなかったため、報酬の受け取りをスキップしました。"

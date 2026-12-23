@@ -2595,3 +2595,12 @@ msgstr "Recoger regalos gratuitos de eventos"
 
 msgid "Claim free event check-ins and gifts at the start of each run. Excludes mail."
 msgstr "Recoge las recompensas gratuitas de inicio de sesión y los regalos gratuitos de eventos al iniciar la tarea diaria. El correo se recoge en el orden habitual."
+
+msgid "Unknown daily farming target. Skipping activity-based farming."
+msgstr "No se reconoce el objetivo diario. Se omitirán las tareas para completar la actividad diaria."
+
+msgid "Tacet reward prompt repeatedly missing. Stopping Tacet Suppression."
+msgstr "Tras varios intentos sin detectar el aviso para recoger la recompensa, se detiene la Supresión Tácita."
+
+msgid "Daily tasks finished. Battle Pass rewards skipped because the page was not detected."
+msgstr "Tareas diarias finalizadas. Se omitieron las recompensas del pase de batalla porque no se detectó la página."
