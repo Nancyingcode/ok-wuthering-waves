@@ -52,7 +52,9 @@ Windows version:
 [For example] Windows 11 Pro 23H2
 
 Logs and screenshots:
-[Use Export Logs in OK-WW and attach the ZIP directly to this issue. Add screenshots showing the state or error]
+Use **Export Logs** in OK-WW soon after the problem occurs. Look in Downloads for `OK-WW-log.zip` or `OK-WW-log-YYYYMMDD-HHMMSS.zip`.
+Check the logs and screenshots for private information. If safe to share publicly, drag the original ZIP into this issue and wait for the upload to finish. For automated diagnostics, keep the original filename and contents and avoid cloud storage links.
+If the archive contains sensitive information or you cannot start the app, export logs or upload the ZIP, omit the attachment and describe the problem here.
 
 Video (optional):
 [Drag a short recording directly into this issue when timing or combat behavior matters]
