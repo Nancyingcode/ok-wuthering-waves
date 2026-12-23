@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from ok import TaskDisabledException
 from ok.task.exceptions import WaitFailedException
 
 from src.task.BaseCombatTask import BaseCombatTask, CharRevivedException
@@ -123,6 +124,47 @@ class TestTacetDeathReentry(unittest.TestCase):
         self.assertEqual(60, task.farm_tacet(config={}))
         self.assertEqual([0], task.teleports)
         task.back.assert_called_once_with(after_sleep=1)
+
+    def test_repeated_missing_claim_stops_and_preserves_stamina_spent(self):
+        task = self.make_task(deaths=0)
+        task.has_claim_stamina = Mock(side_effect=[True, False, False, False])
+        task.use_stamina = Mock(return_value=(True, 60))
+        task.rechallenge_tacet = Mock()
+        task.esc_cancel = Mock()
+        task.ensure_main = Mock()
+        task.log_warning = Mock()
+
+        self.assertEqual(60, task.farm_tacet(daily=True, config={}))
+        task.use_stamina.assert_called_once_with(once=60, must_use=180)
+        task.rechallenge_tacet.assert_called_once_with()
+        self.assertEqual(3, task.esc_cancel.call_count)
+        task.log_warning.assert_called_once()
+        task.ensure_main.assert_called_once_with(time_out=30)
+
+    def test_successful_claim_resets_consecutive_misses(self):
+        task = self.make_task(deaths=0)
+        task.has_claim_stamina = Mock(side_effect=[False, False, True, False, True])
+        task.use_stamina = Mock(side_effect=[(True, 60), (False, 60)])
+        task.rechallenge_tacet = Mock()
+        task.esc_cancel = Mock()
+        task.log_warning = Mock()
+
+        self.assertEqual(120, task.farm_tacet(config={}))
+        self.assertEqual(3, task.esc_cancel.call_count)
+        task.log_warning.assert_not_called()
+
+    def test_cancelled_claim_recovery_stops_without_leaving_or_claiming(self):
+        task = self.make_task(deaths=0)
+        task.has_claim_stamina = Mock(return_value=False)
+        task.esc_cancel = Mock(side_effect=TaskDisabledException())
+        task.ensure_main = Mock()
+        task.use_stamina = Mock()
+
+        with self.assertRaises(TaskDisabledException):
+            task.farm_tacet(config={})
+        task.esc_cancel.assert_called_once_with()
+        task.ensure_main.assert_not_called()
+        task.use_stamina.assert_not_called()
 
     def test_resumes_active_arena_when_combat_stopped_before_reward(self):
         task = self.make_task(deaths=0)

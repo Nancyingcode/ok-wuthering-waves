@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from ok import Box
+from ok import Box, TaskDisabledException
 from src.task.DailyTask import ADDITIONAL_TASKS, AUTO_FARM_NIGHTMARE_NEST, DailyTask
 from src.task.ForgeryTask import ForgeryTask
 from src.task.NightmareNestTask import NightmareNestTask
@@ -76,10 +76,10 @@ class TestDailyActivity(unittest.TestCase):
                 self.task.click.assert_called_with(0.974, 0.6, after_sleep=1)
                 self.task.info_set.assert_any_call('current daily progress', '?')
 
-    def run_daily(self, progress, additional_tasks=()):
+    def run_daily(self, progress, additional_tasks=(), target='Forgery Challenge', battle_pass=True):
         task = self.task
         task.support_tasks = ['Tacet Suppression', 'Forgery Challenge', 'Simulation Challenge']
-        task.config = {'Which to Farm': 'Forgery Challenge', 'Farm Nightmare Nest for Daily Echo': True,
+        task.config = {'Which to Farm': target, 'Farm Nightmare Nest for Daily Echo': True,
                        ADDITIONAL_TASKS: additional_tasks}
         actions = Mock()
         for name in ('validate_additional_tasks', 'ensure_main', 'leave_realm_after_login', 'open_daily',
@@ -88,6 +88,7 @@ class TestDailyActivity(unittest.TestCase):
             setattr(task, name, getattr(actions, name))
         task.get_task_by_class = {NightmareNestTask: actions.nest, ForgeryTask: actions.forgery}.__getitem__
         actions.open_daily.return_value = progress
+        actions.claim_battle_pass.return_value = battle_pass
         with patch.object(WWOneTimeTask, 'run'), patch('src.task.BaseWWTask.og'):
             task.run()
         return actions
@@ -101,6 +102,60 @@ class TestDailyActivity(unittest.TestCase):
                     call.open_daily(), call.claim_daily(), call.claim_mail(), call.sleep(1),
                     call.claim_battle_pass(), call.run_additional_tasks(),
                 ])
+
+    def test_unsupported_target_never_defaults_to_simulation(self):
+        actions = self.run_daily((0, False), target='Cultivation Target')
+        actions.nest.run_capture_mode.assert_not_called()
+        actions.forgery.farm_forgery.assert_not_called()
+        actions.claim_daily.assert_called_once_with()
+        actions.claim_mail.assert_called_once_with()
+        self.task.log_warning.assert_called_once()
+
+    def test_unsupported_target_keeps_explicit_nest_selection(self):
+        actions = self.run_daily((0, False), [AUTO_FARM_NIGHTMARE_NEST], target='unknown')
+        actions.run_task_by_class.assert_called_once_with(NightmareNestTask)
+        actions.claim_daily.assert_called_once_with()
+
+    def test_nightmare_restores_existing_override_on_cancel_without_recovery(self):
+        task = self.task
+        original = Mock()
+        nest = Mock(ensure_main=original)
+        task.get_task_by_class = Mock(return_value=nest)
+        task.ensure_main = Mock()
+        task.run_task_by_class = Mock(side_effect=TaskDisabledException())
+
+        with self.assertRaises(TaskDisabledException):
+            task._run_daily_nightmare(True)
+
+        task.get_task_by_class.assert_called_once_with(NightmareNestTask)
+        self.assertIs(nest.ensure_main, original)
+        task.ensure_main.assert_not_called()
+
+    def test_nightmare_restores_class_method_after_capture_error(self):
+        task = self.task
+        nest = NightmareNestTask.__new__(NightmareNestTask)
+        nest.run_capture_mode = Mock(side_effect=RuntimeError('capture failed'))
+        task.get_task_by_class = Mock(return_value=nest)
+        task.ensure_main = Mock()
+        task.log_error = Mock()
+        task.screenshot = Mock()
+
+        task._run_daily_nightmare(False)
+
+        task.get_task_by_class.assert_called_once_with(NightmareNestTask)
+        self.assertNotIn('ensure_main', nest.__dict__)
+        task.ensure_main.assert_called_once_with(time_out=180)
+
+    def test_skipped_battle_pass_warns_after_additional_tasks_without_reporting_success(self):
+        actions = self.run_daily((180, True), battle_pass=False)
+        actions.run_additional_tasks.assert_called_once_with()
+        self.task.log_info.assert_not_called()
+        self.task.log_warning.assert_called_once_with(unittest.mock.ANY, notify=True)
+
+    def test_detected_battle_pass_preserves_completion_notification(self):
+        self.run_daily((180, True))
+        self.task.log_warning.assert_not_called()
+        self.task.log_info.assert_called_once_with('Daily Task Completed', notify=True)
 
     def test_unknown_waveplates_skip_stamina_farming(self):
         actions = self.run_daily((None, False))
@@ -129,6 +184,7 @@ class TestBattlePass(unittest.TestCase):
         for name in ('log_info', 'log_warning', 'sleep', 'ensure_main', 'send_key_down', 'send_key_up',
                      'click_relative', 'click'):
             setattr(task, name, Mock())
+        task._executor = Mock()
         task.in_team = Mock(return_value=(False, -1, 1))
         task.in_world = Mock(return_value=False)
         task.box_of_screen = lambda x, y, x2, y2: Box(
@@ -193,6 +249,23 @@ class TestBattlePass(unittest.TestCase):
                        [*self.popup, Box(800, 440, 150, 30, name='取消')]):
             with self.subTest(screen=screen):
                 self.assertIsNone(self.task._battle_pass_reward_confirm(screen))
+
+    def test_cancellation_during_reward_ocr_blocks_confirm_and_further_input(self):
+        task = self.task
+        task._open_battle_pass = Mock(return_value=True)
+
+        def read_dialog(*args, **kwargs):
+            if task.ocr.call_count == 1:
+                return []
+            task.executor.check_enabled.side_effect = TaskDisabledException()
+            return self.popup
+
+        task.ocr.side_effect = read_dialog
+        with self.assertRaises(TaskDisabledException):
+            task.claim_battle_pass()
+        task.click.assert_not_called()
+        self.assertEqual(task.click_relative.call_count, 3)
+        task.ensure_main.assert_not_called()
 
     def test_delayed_reward_confirmed_once_before_return_to_world(self):
         task = self.task
