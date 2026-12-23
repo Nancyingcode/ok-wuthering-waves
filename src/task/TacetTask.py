@@ -8,6 +8,7 @@ logger = Logger.get_logger(__name__)
 
 
 class TacetTask(WWOneTimeTask, BaseCombatTask):
+    max_claim_misses = 3
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -57,6 +58,7 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
         stamina_spent = 0
         self.info_incr('used stamina', 0)
         recovery_retries = 0
+        claim_misses = 0
         self.realm_entry_at_heal_point = False
         while True:
             self.sleep(1)
@@ -90,9 +92,17 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
                 self.sleep(2)
                 if not self.has_claim_stamina():
                     self.esc_cancel()
+                    # 假交互也会返回队伍界面，不能靠等待队伍超时终止无进度循环。
+                    claim_misses += 1
+                    if claim_misses >= self.max_claim_misses:
+                        self.log_warning(self.tr('Tacet reward prompt repeatedly missing. Stopping Tacet Suppression.'),
+                                         notify=True)
+                        self.ensure_main(time_out=30)
+                        return stamina_spent
                     self.log_info(self.tr('is not claim treasure, restart challenge'))
                     continue
                 can_continue, used = self.use_stamina(once=self.stamina_once, must_use=must_use)
+                claim_misses = 0
                 stamina_spent += used
                 self.info_incr('used stamina', used)
                 self.sleep(4)
