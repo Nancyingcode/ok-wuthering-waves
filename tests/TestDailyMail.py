@@ -13,7 +13,8 @@ class TestDailyMail(unittest.TestCase):
         task = self.task = DailyTask.__new__(DailyTask)
         self.terminal = np.zeros((1080, 1920, 3), dtype=np.uint8)
         self.mail = np.zeros_like(self.terminal)
-        task._executor = SimpleNamespace(frame=self.terminal, method=SimpleNamespace(width=1920, height=1080),
+        task._executor = SimpleNamespace(frame=self.terminal, check_enabled=Mock(),
+                                         method=SimpleNamespace(width=1920, height=1080),
                                          device_manager=SimpleNamespace(supported_ratio=16 / 9))
         for name in ('info_set', 'back', 'click', 'ensure_main', 'log_warning', 'draw_boxes', 'ocr'):
             setattr(task, name, Mock())
@@ -85,6 +86,17 @@ class TestDailyMail(unittest.TestCase):
         self.task.log_warning.assert_called_once()
         self.task.click.assert_called_once_with(0.573, 0.958, after_sleep=1.2)
         self.task.ensure_main.assert_called_once()
+
+    def test_cancellation_during_ocr_blocks_a_recognized_claim(self):
+        def read_button(**kwargs):
+            self.task.executor.check_enabled.side_effect = TaskDisabledException()
+            return [self.button]
+
+        self.task.ocr.side_effect = read_button
+        with self.assertRaises(TaskDisabledException):
+            self.task.claim_mail()
+        self.task.click.assert_called_once_with(0.573, 0.958, after_sleep=1.2)
+        self.task.ensure_main.assert_not_called()
 
     def test_cancellation_stops_input_without_recovery(self):
         self.task.ocr.side_effect = TaskDisabledException()

@@ -76,7 +76,7 @@ class TestDailyActivity(unittest.TestCase):
                 self.task.click.assert_called_with(0.974, 0.6, after_sleep=1)
                 self.task.info_set.assert_any_call('current daily progress', '?')
 
-    def run_daily(self, progress, additional_tasks=(), target="Forgery Challenge"):
+    def run_daily(self, progress, additional_tasks=(), target='Forgery Challenge', battle_pass=True):
         task = self.task
         task.support_tasks = ['Tacet Suppression', 'Forgery Challenge', 'Simulation Challenge']
         task.config = {'Which to Farm': target, 'Farm Nightmare Nest for Daily Echo': True,
@@ -88,6 +88,7 @@ class TestDailyActivity(unittest.TestCase):
             setattr(task, name, getattr(actions, name))
         task.get_task_by_class = {NightmareNestTask: actions.nest, ForgeryTask: actions.forgery}.__getitem__
         actions.open_daily.return_value = progress
+        actions.claim_battle_pass.return_value = battle_pass
         with patch.object(WWOneTimeTask, 'run'), patch('src.task.BaseWWTask.og'):
             task.run()
         return actions
@@ -145,6 +146,17 @@ class TestDailyActivity(unittest.TestCase):
         self.assertNotIn('ensure_main', nest.__dict__)
         task.ensure_main.assert_called_once_with(time_out=180)
 
+    def test_skipped_battle_pass_warns_after_additional_tasks_without_reporting_success(self):
+        actions = self.run_daily((180, True), battle_pass=False)
+        actions.run_additional_tasks.assert_called_once_with()
+        self.task.log_info.assert_not_called()
+        self.task.log_warning.assert_called_once_with(unittest.mock.ANY, notify=True)
+
+    def test_detected_battle_pass_preserves_completion_notification(self):
+        self.run_daily((180, True))
+        self.task.log_warning.assert_not_called()
+        self.task.log_info.assert_called_once_with('Daily Task Completed', notify=True)
+
     def test_unknown_waveplates_skip_stamina_farming(self):
         actions = self.run_daily((None, False))
         actions.forgery.farm_forgery.assert_not_called()
@@ -172,6 +184,7 @@ class TestBattlePass(unittest.TestCase):
         for name in ('log_info', 'log_warning', 'sleep', 'ensure_main', 'send_key_down', 'send_key_up',
                      'click_relative', 'click'):
             setattr(task, name, Mock())
+        task._executor = Mock()
         task.in_team = Mock(return_value=(False, -1, 1))
         task.in_world = Mock(return_value=False)
         task.box_of_screen = lambda x, y, x2, y2: Box(
@@ -236,6 +249,23 @@ class TestBattlePass(unittest.TestCase):
                        [*self.popup, Box(800, 440, 150, 30, name='取消')]):
             with self.subTest(screen=screen):
                 self.assertIsNone(self.task._battle_pass_reward_confirm(screen))
+
+    def test_cancellation_during_reward_ocr_blocks_confirm_and_further_input(self):
+        task = self.task
+        task._open_battle_pass = Mock(return_value=True)
+
+        def read_dialog(*args, **kwargs):
+            if task.ocr.call_count == 1:
+                return []
+            task.executor.check_enabled.side_effect = TaskDisabledException()
+            return self.popup
+
+        task.ocr.side_effect = read_dialog
+        with self.assertRaises(TaskDisabledException):
+            task.claim_battle_pass()
+        task.click.assert_not_called()
+        self.assertEqual(task.click_relative.call_count, 3)
+        task.ensure_main.assert_not_called()
 
     def test_delayed_reward_confirmed_once_before_return_to_world(self):
         task = self.task

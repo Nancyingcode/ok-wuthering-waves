@@ -145,9 +145,13 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
 
         self.claim_mail()
         self.sleep(1)
-        self.claim_battle_pass()
+        battle_pass_claimed = self.claim_battle_pass()
         self.run_additional_tasks()
-        self.log_info(self.tr('Daily Task Completed'), notify=True)
+        if battle_pass_claimed:
+            self.log_info(self.tr('Daily Task Completed'), notify=True)
+        else:
+            self.log_warning(self.tr('Daily tasks finished. Battle Pass rewards skipped because the page was not detected.'),
+                             notify=True)
 
     def _run_daily_nightmare(self, farm_all_nests):
         nightmare_task = self.get_task_by_class(NightmareNestTask)
@@ -305,6 +309,8 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
             # 回执可能延迟多帧，每次领取最多确认一次，直到电台页重新稳定。
             if allow_confirm and not confirmed:
                 if button := self._battle_pass_reward_confirm(dialog):
+                    # 取消可能发生在 OCR 期间，点击后的 sleep 才检查就晚了。
+                    self.executor.check_enabled()
                     self.click(button, after_sleep=0.5)
                     confirmed = True
             return False
@@ -315,13 +321,16 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
         self.log_info(self.tr('battle pass'))
         opened = self._open_battle_pass()
         if opened:
+            self.executor.check_enabled()
             self.click_relative(0.04, 0.3, after_sleep=1)
             opened = not self._battle_pass_dialog()
         if opened:
+            self.executor.check_enabled()
             self.click_relative(0.68, 0.91, hcenter=True, after_sleep=3)
             self.click_relative(0.04, 0.17, after_sleep=2)
             opened = self._wait_for_battle_pass_rewards()
         if opened:
+            self.executor.check_enabled()
             self.click_relative(0.68, 0.91, hcenter=True, after_sleep=2)
             opened = self._wait_for_battle_pass_rewards()
         if not opened:
@@ -528,6 +537,7 @@ class DailyTask(WWOneTimeTask, BaseCombatTask):
             return
         background = self.box_of_screen(0.07, 0.91, 0.086, 0.925)
         if self.calculate_color_percentage(f_white_color, background) > 0.6:
+            self.executor.check_enabled()
             self.click(buttons[0], after_sleep=1.5)
 
 
